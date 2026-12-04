@@ -1775,6 +1775,56 @@ function createThinkingAccordionHtml(thinking, toolCalls) {
   );
 }
 
+function formatMessageTimestamp(value) {
+  const ms = toTimestampMs(value);
+  if (!ms) return '';
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function appendMessageTimestamp(wrapper, createdAt, role) {
+  const formatted = formatMessageTimestamp(createdAt);
+  if (!formatted || !wrapper) return;
+  let tsEl = wrapper.querySelector('.msg-timestamp');
+  if (!tsEl) {
+    tsEl = document.createElement('div');
+    tsEl.className = `msg-timestamp ${role === 'user' ? 'msg-timestamp-user' : 'msg-timestamp-assistant'}`;
+    wrapper.appendChild(tsEl);
+  }
+  tsEl.textContent = formatted;
+}
+
+function createErrorBannerWithRetry(message, retryItem, { userEl = null, assistantEl = null } = {}) {
+  const errDiv = document.createElement('div');
+  errDiv.className = 'error-banner';
+
+  const textEl = document.createElement('div');
+  textEl.className = 'error-banner-text';
+  textEl.textContent = message || 'Bir hata oluştu.';
+  errDiv.appendChild(textEl);
+
+  if (retryItem && (retryItem.prompt || (Array.isArray(retryItem.attachments) && retryItem.attachments.length > 0))) {
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'retry-msg-btn';
+    retryBtn.textContent = '↻ Tekrar Dene';
+    retryBtn.addEventListener('click', () => {
+      if (state.isStreaming) {
+        showToast('Önce çalışan yanıtın bitmesini bekle.');
+        return;
+      }
+      if (userEl && userEl.parentNode) userEl.remove();
+      if (assistantEl && assistantEl.parentNode) assistantEl.remove();
+      sendMessagePayload(retryItem);
+    });
+    errDiv.appendChild(retryBtn);
+  }
+
+  return errDiv;
+}
+
 function createMessageElement(msg) {
   const wrapper = document.createElement('article');
   const isUser = msg.role === 'user';
@@ -1861,6 +1911,7 @@ function createMessageElement(msg) {
     }
 
     wrapper.appendChild(bubble);
+    appendMessageTimestamp(wrapper, msg.createdAt, 'user');
     return wrapper;
   }
 
@@ -1892,6 +1943,7 @@ function createMessageElement(msg) {
     wrapper.appendChild(mediaSlot);
   }
 
+  appendMessageTimestamp(wrapper, msg.createdAt, 'assistant');
   return wrapper;
 }
 
@@ -2422,11 +2474,20 @@ function finalizeJob(assistantEl, job, viewConvId) {
     }
 
     if (job.status === 'error' && !assistantEl.querySelector('.error-banner')) {
-      const errDiv = document.createElement('div');
-      errDiv.className = 'error-banner';
-      errDiv.textContent = job.error || 'Bir hata oluştu.';
+      const retryItem =
+        state.activeJobRetryItem ||
+        (state.lastSentItem &&
+        (!state.lastSentItemConvId || state.lastSentItemConvId === (state.activeConversationId || resolvedConvId))
+          ? state.lastSentItem
+          : null);
+      const errDiv = createErrorBannerWithRetry(job.error || 'Bir hata oluştu.', retryItem, {
+        userEl: state.activeJobUserEl || null,
+        assistantEl,
+      });
       assistantEl.appendChild(errDiv);
     }
+
+    appendMessageTimestamp(assistantEl, job.updatedAt || new Date().toISOString(), 'assistant');
 
     if (isNearBottom(180)) {
       scrollToBottom(true);
@@ -2475,7 +2536,7 @@ function finalizeJob(assistantEl, job, viewConvId) {
   }
 }
 
-function startJobPolling(jobId, { assistantEl, viewConvId = null, initialDelayMs = 350 } = {}) {
+function startJobPolling(jobId, { assistantEl, userEl = null, retryItem = null, viewConvId = null, initialDelayMs = 350 } = {}) {
   if (!jobId) return;
 
   const token = ++state.activeJobPollToken;
@@ -2487,6 +2548,8 @@ function startJobPolling(jobId, { assistantEl, viewConvId = null, initialDelayMs
   state.activeJobId = jobId;
   state.activeJobConversationId = viewConvId || state.activeConversationId || null;
   state.activeJobAssistantEl = assistantEl || null;
+  state.activeJobUserEl = userEl || null;
+  state.activeJobRetryItem = retryItem || null;
   state.activeJobConsecutiveErrors = 0;
   state.activeJobSnapshotSig = '';
 
@@ -2819,12 +2882,21 @@ async function sendMessagePayload(item) {
   el.messageList.hidden = false;
 
   // Append user message immediately (with inline attached images/files)
+  const sentAt = new Date().toISOString();
+  state.lastSentItem = {
+    prompt,
+    attachments: attachmentsToSend,
+    model: typeof item.model === 'string' ? item.model : state.selectedModel,
+    mode: typeof item.mode === 'string' ? item.mode : state.selectedMode,
+    effort: typeof item.effort === 'string' ? item.effort : state.selectedEffort,
+  };
+  state.lastSentItemConvId = state.activeConversationId || null;
   const userMedia = attachmentsToSend.map((a) => ({
     url: a.url,
     name: a.name,
     mimeType: a.mimeType,
   }));
-  const userEl = createMessageElement({ role: 'user', content: prompt, media: userMedia });
+  const userEl = createMessageElement({ role: 'user', content: prompt, media: userMedia, createdAt: sentAt });
   el.messageList.appendChild(userEl);
 
   // Append live assistant placeholder
@@ -2894,16 +2966,20 @@ async function sendMessagePayload(item) {
 
     startJobPolling(data.jobId, {
       assistantEl,
+      userEl,
+      retryItem: state.lastSentItem,
       viewConvId,
       initialDelayMs: 350,
     });
   } catch (err) {
     setStreamingUI(false);
     bodyEl.innerHTML = '';
-    const errDiv = document.createElement('div');
-    errDiv.className = 'error-banner';
-    errDiv.textContent = err?.message || 'İstek başlatılamadı.';
+    const errDiv = createErrorBannerWithRetry(err?.message || 'İstek başlatılamadı.', state.lastSentItem, {
+      userEl,
+      assistantEl,
+    });
     assistantEl.appendChild(errDiv);
+    appendMessageTimestamp(assistantEl, new Date().toISOString(), 'assistant');
     if (state.activeConversationId) {
       startConversationWatch(state.activeConversationId);
     }

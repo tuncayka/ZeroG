@@ -1059,6 +1059,58 @@ textarea {
   border: 1px solid rgba(239, 68, 68, 0.35);
   color: #fecaca;
   font-size: 13.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.error-banner-text {
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.retry-msg-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(254, 202, 202, 0.35);
+  background: rgba(239, 68, 68, 0.22);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, transform 90ms ease;
+}
+
+.retry-msg-btn:hover {
+  background: rgba(239, 68, 68, 0.38);
+}
+
+.retry-msg-btn:active {
+  transform: scale(0.97);
+}
+
+.msg-timestamp {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text-muted);
+  opacity: 0.78;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.msg-timestamp-user {
+  align-self: flex-end;
+  padding-right: 4px;
+}
+
+.msg-timestamp-assistant {
+  align-self: flex-start;
+  padding-left: 2px;
 }
 
 /* Markdown Styling */
