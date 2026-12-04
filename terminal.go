@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -17,8 +18,10 @@ import (
 )
 
 const (
-	terminalMaxTimeout = 5 * time.Minute
-	terminalReadBuf    = 4096
+	terminalMaxTimeout     = 5 * time.Minute
+	terminalReadBuf        = 4096
+	terminalSessionTTL     = 15 * time.Minute
+	terminalMaxOutputBytes = 512 * 1024
 )
 
 type TerminalRunRequest struct {
@@ -37,11 +40,75 @@ type TerminalInputRequest struct {
 }
 
 type activeTerminal struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	isPTY  bool
-	mu     sync.Mutex
-	doneCh chan struct{}
+	runID     string
+	workspace string
+	command   string
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	cancel    context.CancelFunc
+	isPTY     bool
+	startedAt time.Time
+	doneCh    chan struct{}
+
+	stdinMu sync.Mutex
+
+	mu         sync.Mutex
+	output     []byte
+	baseOffset int
+	done       bool
+	exitCode   int
+	errMsg     string
+	doneAt     time.Time
+	notifyCh   chan struct{}
+}
+
+func (t *activeTerminal) broadcastLocked() {
+	if t.notifyCh != nil {
+		close(t.notifyCh)
+	}
+	t.notifyCh = make(chan struct{})
+}
+
+func (t *activeTerminal) appendOutput(chunk string) {
+	if chunk == "" {
+		return
+	}
+	t.mu.Lock()
+	t.output = append(t.output, chunk...)
+	if len(t.output) > terminalMaxOutputBytes {
+		excess := len(t.output) - terminalMaxOutputBytes
+		t.output = append([]byte(nil), t.output[excess:]...)
+		t.baseOffset += excess
+	}
+	t.broadcastLocked()
+	t.mu.Unlock()
+}
+
+func (t *activeTerminal) markDone(exitCode int, errMsg string) {
+	t.mu.Lock()
+	t.done = true
+	t.exitCode = exitCode
+	t.errMsg = errMsg
+	t.doneAt = time.Now()
+	t.broadcastLocked()
+	t.mu.Unlock()
+	close(t.doneCh)
+}
+
+func (t *activeTerminal) snapshot() map[string]any {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return map[string]any{
+		"active":    !t.done,
+		"runId":     t.runID,
+		"workspace": t.workspace,
+		"command":   t.command,
+		"pty":       t.isPTY,
+		"done":      t.done,
+		"exitCode":  t.exitCode,
+		"error":     t.errMsg,
+		"outputLen": t.baseOffset + len(t.output),
+	}
 }
 
 var (
@@ -49,23 +116,76 @@ var (
 	activeTerminals = make(map[string]*activeTerminal)
 )
 
+func pruneFinishedTerminalsLocked() {
+	now := time.Now()
+	for id, entry := range activeTerminals {
+		entry.mu.Lock()
+		expired := entry.done && !entry.doneAt.IsZero() && now.Sub(entry.doneAt) > terminalSessionTTL
+		entry.mu.Unlock()
+		if expired {
+			delete(activeTerminals, id)
+		}
+	}
+}
+
 func registerTerminal(runID string, entry *activeTerminal) {
 	terminalsMu.Lock()
+	pruneFinishedTerminalsLocked()
 	activeTerminals[runID] = entry
 	terminalsMu.Unlock()
 }
 
-func unregisterTerminal(runID string) {
+func getTerminal(runID string) *activeTerminal {
 	terminalsMu.Lock()
-	delete(activeTerminals, runID)
+	pruneFinishedTerminalsLocked()
+	entry := activeTerminals[runID]
 	terminalsMu.Unlock()
+	return entry
+}
+
+func findActiveTerminalForWorkspace(workspace string) *activeTerminal {
+	terminalsMu.Lock()
+	pruneFinishedTerminalsLocked()
+	var latest *activeTerminal
+	for _, entry := range activeTerminals {
+		if workspace != "" && entry.workspace != workspace {
+			continue
+		}
+		entry.mu.Lock()
+		isRunning := !entry.done
+		entry.mu.Unlock()
+		if !isRunning {
+			continue
+		}
+		if latest == nil || entry.startedAt.After(latest.startedAt) {
+			latest = entry
+		}
+	}
+	terminalsMu.Unlock()
+	return latest
+}
+
+func getTerminalShell() string {
+	candidates := []string{
+		"/bin/zsh",
+		strings.TrimSpace(os.Getenv("SHELL")),
+		"/bin/bash",
+		"/bin/sh",
+	}
+	for _, sh := range candidates {
+		if sh == "" {
+			continue
+		}
+		if info, err := os.Stat(sh); err == nil && !info.IsDir() {
+			return sh
+		}
+	}
+	return "/bin/sh"
 }
 
 func writeTerminalInput(runID, input string, appendNewline bool) error {
-	terminalsMu.Lock()
-	entry, ok := activeTerminals[runID]
-	terminalsMu.Unlock()
-	if !ok || entry == nil {
+	entry := getTerminal(runID)
+	if entry == nil {
 		return errors.New("terminal session not found or already finished")
 	}
 
@@ -75,8 +195,8 @@ func writeTerminalInput(runID, input string, appendNewline bool) error {
 	default:
 	}
 
-	entry.mu.Lock()
-	defer entry.mu.Unlock()
+	entry.stdinMu.Lock()
+	defer entry.stdinMu.Unlock()
 
 	if entry.stdin == nil {
 		return errors.New("terminal input unavailable")
@@ -102,6 +222,9 @@ func writeTerminalInput(runID, input string, appendNewline bool) error {
 func killTerminalProcessGroup(entry *activeTerminal) bool {
 	if entry == nil || entry.cmd == nil || entry.cmd.Process == nil {
 		return false
+	}
+	if entry.cancel != nil {
+		entry.cancel()
 	}
 	select {
 	case <-entry.doneCh:
@@ -136,10 +259,8 @@ func killTerminalProcessGroup(entry *activeTerminal) bool {
 }
 
 func stopTerminal(runID string) bool {
-	terminalsMu.Lock()
-	entry, ok := activeTerminals[runID]
-	terminalsMu.Unlock()
-	if !ok {
+	entry := getTerminal(runID)
+	if entry == nil {
 		return false
 	}
 	return killTerminalProcessGroup(entry)
@@ -225,31 +346,7 @@ func ensureTermEnv(base []string) []string {
 	return out
 }
 
-func handleTerminalRun(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
-		return
-	}
-
-	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
-	var req TerminalRunRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON body"})
-		return
-	}
-
-	ws, ok := validateGitWorkspace(req.Workspace)
-	if !ok {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: workspace must be an existing directory inside the configured projects directory"})
-		return
-	}
-
-	command := strings.TrimSpace(req.Command)
-	if command == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "command is required"})
-		return
-	}
-
+func streamTerminalSession(w http.ResponseWriter, r *http.Request, entry *activeTerminal, startOffset int) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Streaming unsupported"})
@@ -263,33 +360,93 @@ func handleTerminalRun(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	var writeMu sync.Mutex
-	streamClosed := false
-	sendSSE := func(event string, payload any) {
-		writeMu.Lock()
-		defer writeMu.Unlock()
-		if streamClosed {
-			return
-		}
+	sendSSE := func(event string, payload any) bool {
 		b, err := json.Marshal(payload)
 		if err != nil {
+			return true
+		}
+		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b); err != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
+	}
+
+	offset := startOffset
+	if offset < 0 {
+		offset = 0
+	}
+
+	if !sendSSE("init", map[string]any{
+		"runId":     entry.runID,
+		"workspace": entry.workspace,
+		"command":   entry.command,
+		"pty":       entry.isPTY,
+		"offset":    offset,
+	}) {
+		return
+	}
+
+	keepalive := time.NewTicker(20 * time.Second)
+	defer keepalive.Stop()
+
+	for {
+		entry.mu.Lock()
+		if offset < entry.baseOffset {
+			offset = entry.baseOffset
+		}
+		relStart := offset - entry.baseOffset
+		var chunk string
+		if relStart < len(entry.output) {
+			chunk = string(entry.output[relStart:])
+			offset = entry.baseOffset + len(entry.output)
+		}
+		done := entry.done
+		exitCode := entry.exitCode
+		errMsg := entry.errMsg
+		waitCh := entry.notifyCh
+		entry.mu.Unlock()
+
+		if chunk != "" {
+			if !sendSSE("output", map[string]any{
+				"chunk":  chunk,
+				"offset": offset,
+			}) {
+				return
+			}
+		}
+
+		if done {
+			if errMsg != "" {
+				_ = sendSSE("error", map[string]string{"message": errMsg})
+			}
+			_ = sendSSE("done", map[string]any{
+				"runId":    entry.runID,
+				"exitCode": exitCode,
+				"offset":   offset,
+			})
 			return
 		}
-		_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
-		flusher.Flush()
+
+		select {
+		case <-waitCh:
+		case <-keepalive.C:
+			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		case <-r.Context().Done():
+			// Client disconnected (e.g. mobile app switched to background); keep process alive!
+			return
+		}
 	}
-	defer func() {
-		writeMu.Lock()
-		streamClosed = true
-		writeMu.Unlock()
-	}()
+}
 
+func startTerminalSession(ws, command string) (*activeTerminal, error) {
 	runID := randomID()
+	ctx, cancel := context.WithTimeout(context.Background(), terminalMaxTimeout)
 
-	ctx, cancel := context.WithTimeout(r.Context(), terminalMaxTimeout)
-	defer cancel()
-
-	cmd := exec.Command("/bin/zsh", "-lc", command)
+	cmd := exec.Command(getTerminalShell(), "-lc", command)
 	cmd.Dir = ws
 	cmd.Env = ensureTermEnv(os.Environ())
 
@@ -319,23 +476,20 @@ func handleTerminalRun(w http.ResponseWriter, r *http.Request) {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		stdinPipe, err := cmd.StdinPipe()
 		if err != nil {
-			sendSSE("error", map[string]string{"message": fmt.Sprintf("Failed to open stdin pipe: %v", err)})
-			sendSSE("done", map[string]any{"runId": runID, "exitCode": -1})
-			return
+			cancel()
+			return nil, fmt.Errorf("failed to open stdin pipe: %w", err)
 		}
 		stdoutPipe, err = cmd.StdoutPipe()
 		if err != nil {
 			_ = stdinPipe.Close()
-			sendSSE("error", map[string]string{"message": fmt.Sprintf("Failed to open stdout pipe: %v", err)})
-			sendSSE("done", map[string]any{"runId": runID, "exitCode": -1})
-			return
+			cancel()
+			return nil, fmt.Errorf("failed to open stdout pipe: %w", err)
 		}
 		stderrPipe, err = cmd.StderrPipe()
 		if err != nil {
 			_ = stdinPipe.Close()
-			sendSSE("error", map[string]string{"message": fmt.Sprintf("Failed to open stderr pipe: %v", err)})
-			sendSSE("done", map[string]any{"runId": runID, "exitCode": -1})
-			return
+			cancel()
+			return nil, fmt.Errorf("failed to open stderr pipe: %w", err)
 		}
 		stdinWriter = stdinPipe
 	}
@@ -349,9 +503,8 @@ func handleTerminalRun(w http.ResponseWriter, r *http.Request) {
 		} else if stdinWriter != nil {
 			_ = stdinWriter.Close()
 		}
-		sendSSE("error", map[string]string{"message": fmt.Sprintf("Failed to start command: %v", err)})
-		sendSSE("done", map[string]any{"runId": runID, "exitCode": -1})
-		return
+		cancel()
+		return nil, fmt.Errorf("failed to start command: %w", err)
 	}
 
 	// Close the slave side in the parent so reading master observes EOF/EIO when the child exits.
@@ -360,82 +513,179 @@ func handleTerminalRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	entry := &activeTerminal{
-		cmd:    cmd,
-		stdin:  stdinWriter,
-		isPTY:  isPTY,
-		doneCh: make(chan struct{}),
+		runID:     runID,
+		workspace: ws,
+		command:   command,
+		cmd:       cmd,
+		stdin:     stdinWriter,
+		cancel:    cancel,
+		isPTY:     isPTY,
+		startedAt: time.Now(),
+		doneCh:    make(chan struct{}),
+		notifyCh:  make(chan struct{}),
 	}
 	registerTerminal(runID, entry)
-	defer func() {
-		unregisterTerminal(runID)
-		entry.mu.Lock()
-		if entry.stdin != nil {
-			_ = entry.stdin.Close()
-			entry.stdin = nil
-		}
-		entry.mu.Unlock()
-	}()
-
-	sendSSE("init", map[string]any{
-		"runId":     runID,
-		"workspace": ws,
-		"command":   command,
-		"pty":       isPTY,
-	})
 
 	go func() {
-		select {
-		case <-ctx.Done():
-			killTerminalProcessGroup(entry)
-		case <-entry.doneCh:
+		defer cancel()
+		defer func() {
+			entry.stdinMu.Lock()
+			if entry.stdin != nil {
+				_ = entry.stdin.Close()
+				entry.stdin = nil
+			}
+			entry.stdinMu.Unlock()
+		}()
+
+		go func() {
+			select {
+			case <-ctx.Done():
+				killTerminalProcessGroup(entry)
+			case <-entry.doneCh:
+			}
+		}()
+
+		var wg sync.WaitGroup
+		if isPTY {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				streamTerminalPipe(ptyMaster, entry.appendOutput)
+			}()
+		} else {
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				streamTerminalPipe(stdoutPipe, entry.appendOutput)
+			}()
+			go func() {
+				defer wg.Done()
+				streamTerminalPipe(stderrPipe, entry.appendOutput)
+			}()
 		}
+
+		wg.Wait()
+		waitErr := cmd.Wait()
+
+		errMsg := ""
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			errMsg = "Command timed out after 5 minutes"
+		}
+
+		exitCode := 0
+		if waitErr != nil {
+			var exitErr *exec.ExitError
+			if errors.As(waitErr, &exitErr) {
+				exitCode = exitErr.ExitCode()
+			} else {
+				exitCode = -1
+			}
+		}
+
+		entry.markDone(exitCode, errMsg)
 	}()
 
-	emitChunk := func(chunk string) {
-		sendSSE("output", map[string]string{"chunk": chunk})
+	return entry, nil
+}
+
+func handleTerminalRun(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		return
 	}
 
-	var wg sync.WaitGroup
-	if isPTY {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			streamTerminalPipe(ptyMaster, emitChunk)
-		}()
-	} else {
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			streamTerminalPipe(stdoutPipe, emitChunk)
-		}()
-		go func() {
-			defer wg.Done()
-			streamTerminalPipe(stderrPipe, emitChunk)
-		}()
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	var req TerminalRunRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON body"})
+		return
 	}
 
-	wg.Wait()
-	waitErr := cmd.Wait()
-	close(entry.doneCh)
-
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		sendSSE("error", map[string]string{"message": "Command timed out after 5 minutes"})
+	ws, ok := validateGitWorkspace(req.Workspace)
+	if !ok {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: workspace must be an existing directory inside the configured projects directory"})
+		return
 	}
 
-	exitCode := 0
-	if waitErr != nil {
-		var exitErr *exec.ExitError
-		if errors.As(waitErr, &exitErr) {
-			exitCode = exitErr.ExitCode()
-		} else {
-			exitCode = -1
+	command := strings.TrimSpace(req.Command)
+	if command == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "command is required"})
+		return
+	}
+
+	entry, err := startTerminalSession(ws, command)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	streamTerminalSession(w, r, entry, 0)
+}
+
+func handleTerminalStream(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		return
+	}
+
+	runID := strings.TrimSpace(r.URL.Query().Get("runId"))
+	if runID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "runId is required"})
+		return
+	}
+
+	entry := getTerminal(runID)
+	if entry == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Terminal session not found"})
+		return
+	}
+
+	offset := 0
+	if rawOffset := strings.TrimSpace(r.URL.Query().Get("offset")); rawOffset != "" {
+		if parsed, err := strconv.Atoi(rawOffset); err == nil && parsed >= 0 {
+			offset = parsed
 		}
 	}
 
-	sendSSE("done", map[string]any{
-		"runId":    runID,
-		"exitCode": exitCode,
-	})
+	streamTerminalSession(w, r, entry, offset)
+}
+
+func handleTerminalActive(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		return
+	}
+
+	runID := strings.TrimSpace(r.URL.Query().Get("runId"))
+	if runID != "" {
+		entry := getTerminal(runID)
+		if entry == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"active": false, "found": false})
+			return
+		}
+		snap := entry.snapshot()
+		snap["found"] = true
+		writeJSON(w, http.StatusOK, snap)
+		return
+	}
+
+	wsParam := strings.TrimSpace(r.URL.Query().Get("workspace"))
+	ws := ""
+	if wsParam != "" {
+		validated, ok := validateGitWorkspace(wsParam)
+		if ok {
+			ws = validated
+		}
+	}
+
+	entry := findActiveTerminalForWorkspace(ws)
+	if entry == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"active": false, "found": false})
+		return
+	}
+	snap := entry.snapshot()
+	snap["found"] = true
+	writeJSON(w, http.StatusOK, snap)
 }
 
 func handleTerminalInput(w http.ResponseWriter, r *http.Request) {

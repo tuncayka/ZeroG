@@ -303,6 +303,8 @@ func main() {
 	mux.HandleFunc("/api/file", handleReadFile)
 	mux.HandleFunc("/api/project-media", handleProjectMedia)
 	mux.HandleFunc("/api/terminal/run", handleTerminalRun)
+	mux.HandleFunc("/api/terminal/stream", handleTerminalStream)
+	mux.HandleFunc("/api/terminal/active", handleTerminalActive)
 	mux.HandleFunc("/api/terminal/input", handleTerminalInput)
 	mux.HandleFunc("/api/terminal/stop", handleTerminalStop)
 

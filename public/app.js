@@ -4393,6 +4393,7 @@ function switchRightPanelTab(tabName) {
     renderGitSheet();
     refreshGitStatus({ renderSheet: true });
   } else if (next === 'terminal') {
+    resumeTerminalIfNeeded();
     renderTerminalChips();
     requestAnimationFrame(() => {
       el.terminalOutput.scrollTop = el.terminalOutput.scrollHeight;
@@ -4845,8 +4846,254 @@ async function sendTerminalInput(input, { newline = true } = {}) {
   }
 }
 
+const TERMINAL_SESSION_STORAGE_KEY = 'zerog_active_terminal_session';
+
+function saveActiveTerminalSession() {
+  if (!state.terminalRunId) return;
+  try {
+    sessionStorage.setItem(
+      TERMINAL_SESSION_STORAGE_KEY,
+      JSON.stringify({
+        runId: state.terminalRunId,
+        workspace: state.terminalWorkspace || getActiveWorkspacePath() || '',
+        command: state.terminalCommand || '',
+        pty: Boolean(state.terminalIsPTY),
+        offset: Number(state.terminalOffset) || 0,
+      })
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadActiveTerminalSession() {
+  try {
+    const raw = sessionStorage.getItem(TERMINAL_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.runId !== 'string' || !parsed.runId) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function clearActiveTerminalSession() {
+  try {
+    sessionStorage.removeItem(TERMINAL_SESSION_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function finishTerminalSessionUI() {
+  state.terminalAbortController = null;
+  state.terminalStreamAttached = false;
+  state.terminalRunId = '';
+  state.terminalIsPTY = false;
+  state.terminalOffset = 0;
+  state.terminalCommand = '';
+  state.terminalWorkspace = '';
+  clearActiveTerminalSession();
+  setTerminalRunningUI(false);
+}
+
+async function consumeTerminalSSE(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let receivedDone = false;
+
+  const handleBlock = (block) => {
+    let eventName = 'message';
+    const dataLines = [];
+    for (const rawLine of block.split('\n')) {
+      const line = rawLine.replace(/\r$/, '');
+      if (!line || line.startsWith(':')) continue;
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (dataLines.length === 0) return;
+
+    let data;
+    try {
+      data = JSON.parse(dataLines.join('\n'));
+    } catch {
+      data = { chunk: dataLines.join('\n') };
+    }
+
+    if (eventName === 'init') {
+      if (data?.runId) state.terminalRunId = data.runId;
+      if (data?.workspace) state.terminalWorkspace = data.workspace;
+      if (data?.command) state.terminalCommand = data.command;
+      state.terminalIsPTY = Boolean(data?.pty);
+      if (typeof data?.offset === 'number' && data.offset > (state.terminalOffset || 0)) {
+        state.terminalOffset = data.offset;
+      }
+      saveActiveTerminalSession();
+    } else if (eventName === 'output') {
+      if (typeof data?.offset === 'number' && data.offset >= (state.terminalOffset || 0)) {
+        state.terminalOffset = data.offset;
+        saveActiveTerminalSession();
+      }
+      if (typeof data?.chunk === 'string' && data.chunk.length > 0) {
+        const clean = stripTerminalAnsi(data.chunk);
+        if (clean.length > 0) appendTerminalNode(clean);
+      }
+    } else if (eventName === 'done') {
+      receivedDone = true;
+      if (typeof data?.offset === 'number') {
+        state.terminalOffset = data.offset;
+      }
+      const code = typeof data?.exitCode === 'number' ? data.exitCode : 0;
+      setTerminalExitBadge(code === 0 ? 'is-ok' : 'is-err', `exit ${code}`);
+      appendTerminalNode(`\n[exit ${code}]\n`, code === 0 ? 'term-done-line' : 'term-err-line');
+    } else if (eventName === 'error') {
+      const msg = data?.message || 'Terminal hatası';
+      setTerminalExitBadge('is-err', 'hata');
+      appendTerminalNode(`\n[Hata] ${msg}\n`, 'term-err-line');
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sepIdx;
+    while ((sepIdx = buffer.indexOf('\n\n')) !== -1) {
+      const block = buffer.slice(0, sepIdx);
+      buffer = buffer.slice(sepIdx + 2);
+      if (block.trim()) handleBlock(block);
+    }
+  }
+  if (buffer.trim()) handleBlock(buffer);
+  return { receivedDone };
+}
+
+function scheduleTerminalReconnect() {
+  if (state.terminalReconnectTimer) return;
+  if (!state.terminalRunning || !state.terminalRunId || state.terminalStoppedByUser) return;
+  if (document.visibilityState === 'hidden') return;
+  state.terminalReconnectTimer = setTimeout(() => {
+    state.terminalReconnectTimer = null;
+    resumeTerminalIfNeeded();
+  }, 1200);
+}
+
+async function attachTerminalStream(runId, offset = 0) {
+  if (!runId || state.terminalStreamAttached) return;
+
+  const controller = new AbortController();
+  state.terminalAbortController = controller;
+  state.terminalStreamAttached = true;
+  state.terminalStoppedByUser = false;
+
+  let receivedDone = false;
+  let fatalNotFound = false;
+
+  try {
+    const url = `/api/terminal/stream?runId=${encodeURIComponent(runId)}&offset=${encodeURIComponent(String(Math.max(0, Number(offset) || 0)))}`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'text/event-stream' },
+      signal: controller.signal,
+    });
+
+    if (response.status === 404) {
+      fatalNotFound = true;
+      return;
+    }
+    if (!response.ok || !response.body) {
+      throw new Error(`Akışa yeniden bağlanılamadı (${response.status})`);
+    }
+
+    const result = await consumeTerminalSSE(response);
+    receivedDone = result.receivedDone;
+  } catch (err) {
+    if (err.name === 'AbortError' && state.terminalStoppedByUser) {
+      return;
+    }
+    // Network drop during iOS app switch: keep stdin UI alive and reconnect on foreground!
+  } finally {
+    state.terminalAbortController = null;
+    state.terminalStreamAttached = false;
+    if (receivedDone || fatalNotFound || state.terminalStoppedByUser) {
+      if (fatalNotFound && !state.terminalStoppedByUser) {
+        setTerminalExitBadge('is-ok', 'bitti');
+      }
+      if (!state.terminalStoppedByUser) {
+        finishTerminalSessionUI();
+      }
+    } else if (state.terminalRunning && state.terminalRunId) {
+      scheduleTerminalReconnect();
+    }
+  }
+}
+
+async function resumeTerminalIfNeeded() {
+  if (state.terminalStreamAttached) return;
+
+  // Case 1: We already have a running terminal in memory whose SSE dropped while backgrounded.
+  if (state.terminalRunning && state.terminalRunId && !state.terminalStoppedByUser) {
+    attachTerminalStream(state.terminalRunId, state.terminalOffset || 0);
+    return;
+  }
+
+  // Case 2: Page reloaded or tab switched — ask backend for active/saved session.
+  const saved = loadActiveTerminalSession();
+  const ws = getActiveWorkspacePath() || saved?.workspace || '';
+  const params = new URLSearchParams();
+  if (saved?.runId) params.set('runId', saved.runId);
+  if (ws) params.set('workspace', ws);
+
+  try {
+    const res = await fetch(`/api/terminal/active?${params.toString()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data?.found || !data?.runId) {
+      if (saved) clearActiveTerminalSession();
+      return;
+    }
+
+    const isSameSaved = saved && saved.runId === data.runId;
+    const startOffset = isSameSaved && state.terminalHasOutput ? (Number(saved.offset) || 0) : 0;
+
+    if (data.active) {
+      state.terminalRunId = data.runId;
+      state.terminalWorkspace = data.workspace || ws;
+      state.terminalCommand = data.command || '';
+      state.terminalIsPTY = Boolean(data.pty);
+      state.terminalOffset = startOffset;
+      state.terminalStoppedByUser = false;
+      if (!state.terminalHasOutput && data.command) {
+        appendTerminalNode(`$ ${data.command}\n`, 'term-cmd-line');
+      }
+      setTerminalRunningUI(true);
+      setTerminalExitBadge('is-running', 'çalışıyor');
+      saveActiveTerminalSession();
+      attachTerminalStream(data.runId, startOffset);
+    } else if (isSameSaved) {
+      // Finished while user was away — flush remaining output + exit code once.
+      state.terminalRunId = data.runId;
+      state.terminalOffset = startOffset;
+      state.terminalStoppedByUser = false;
+      attachTerminalStream(data.runId, startOffset);
+    }
+  } catch {
+    // ignore transient offline errors; will retry on next foreground event
+  }
+}
+
 async function stopTerminalCommand() {
   const runId = state.terminalRunId;
+  state.terminalStoppedByUser = true;
+  if (state.terminalReconnectTimer) {
+    clearTimeout(state.terminalReconnectTimer);
+    state.terminalReconnectTimer = null;
+  }
   if (state.terminalAbortController) {
     state.terminalAbortController.abort();
     state.terminalAbortController = null;
@@ -4862,8 +5109,7 @@ async function stopTerminalCommand() {
       // ignore
     }
   }
-  state.terminalRunId = '';
-  setTerminalRunningUI(false);
+  finishTerminalSessionUI();
   setTerminalExitBadge('is-err', 'durduruldu');
   appendTerminalNode('\n[Durduruldu]\n', 'term-err-line');
 }
@@ -4890,11 +5136,17 @@ async function runTerminalCommand(rawCommand) {
 
   const controller = new AbortController();
   state.terminalAbortController = controller;
+  state.terminalStreamAttached = true;
+  state.terminalStoppedByUser = false;
   state.terminalRunId = '';
+  state.terminalOffset = 0;
+  state.terminalCommand = command;
+  state.terminalWorkspace = ws;
   setTerminalRunningUI(true);
   setTerminalExitBadge('is-running', 'çalışıyor');
 
   let receivedDone = false;
+  let startupError = false;
 
   try {
     const response = await fetch('/api/terminal/run', {
@@ -4908,6 +5160,7 @@ async function runTerminalCommand(rawCommand) {
     });
 
     if (!response.ok || !response.body) {
+      startupError = true;
       let msg = `Komut başlatılamadı (${response.status})`;
       try {
         const errBody = await response.json();
@@ -4918,77 +5171,28 @@ async function runTerminalCommand(rawCommand) {
       throw new Error(msg);
     }
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-
-    const handleBlock = (block) => {
-      let eventName = 'message';
-      const dataLines = [];
-      for (const rawLine of block.split('\n')) {
-        const line = rawLine.replace(/\r$/, '');
-        if (!line || line.startsWith(':')) continue;
-        if (line.startsWith('event:')) {
-          eventName = line.slice(6).trim();
-        } else if (line.startsWith('data:')) {
-          dataLines.push(line.slice(5).trimStart());
-        }
-      }
-      if (dataLines.length === 0) return;
-
-      let data;
-      try {
-        data = JSON.parse(dataLines.join('\n'));
-      } catch {
-        data = { chunk: dataLines.join('\n') };
-      }
-
-      if (eventName === 'init') {
-        if (data?.runId) state.terminalRunId = data.runId;
-        state.terminalIsPTY = Boolean(data?.pty);
-      } else if (eventName === 'output') {
-        if (typeof data?.chunk === 'string' && data.chunk.length > 0) {
-          const clean = stripTerminalAnsi(data.chunk);
-          if (clean.length > 0) appendTerminalNode(clean);
-        }
-      } else if (eventName === 'done') {
-        receivedDone = true;
-        const code = typeof data?.exitCode === 'number' ? data.exitCode : 0;
-        setTerminalExitBadge(code === 0 ? 'is-ok' : 'is-err', `exit ${code}`);
-        appendTerminalNode(`\n[exit ${code}]\n`, code === 0 ? 'term-done-line' : 'term-err-line');
-      } else if (eventName === 'error') {
-        const msg = data?.message || 'Terminal hatası';
-        setTerminalExitBadge('is-err', 'hata');
-        appendTerminalNode(`\n[Hata] ${msg}\n`, 'term-err-line');
-      }
-    };
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let sepIdx;
-      while ((sepIdx = buffer.indexOf('\n\n')) !== -1) {
-        const block = buffer.slice(0, sepIdx);
-        buffer = buffer.slice(sepIdx + 2);
-        if (block.trim()) handleBlock(block);
-      }
-    }
-    if (buffer.trim()) handleBlock(buffer);
-
-    if (!receivedDone && state.terminalRunning) {
-      setTerminalExitBadge('is-ok', 'bitti');
-    }
+    const result = await consumeTerminalSSE(response);
+    receivedDone = result.receivedDone;
   } catch (err) {
-    if (err.name !== 'AbortError') {
+    if (err.name === 'AbortError' && state.terminalStoppedByUser) {
+      return;
+    }
+    if (startupError || !state.terminalRunId) {
       setTerminalExitBadge('is-err', 'hata');
       appendTerminalNode(`\n[Hata] ${err.message || 'Bağlantı kesildi'}\n`, 'term-err-line');
     }
+    // If we already have a runId and the stream dropped (e.g. iOS app switch),
+    // keep the interactive input UI open and reconnect automatically!
   } finally {
     state.terminalAbortController = null;
-    state.terminalRunId = '';
-    state.terminalIsPTY = false;
-    setTerminalRunningUI(false);
+    state.terminalStreamAttached = false;
+    if (receivedDone || startupError || !state.terminalRunId) {
+      if (!state.terminalStoppedByUser) {
+        finishTerminalSessionUI();
+      }
+    } else if (!state.terminalStoppedByUser) {
+      scheduleTerminalReconnect();
+    }
   }
 }
 
@@ -6260,6 +6464,7 @@ function bindEvents() {
     if (savedAnchor && savedAnchor.convId === state.activeConversationId) {
       requestAnimationFrame(() => restoreScrollAnchor(savedAnchor));
     }
+    resumeTerminalIfNeeded();
     if (state.activeJobId && state.activeJobPollNow) {
       state.activeJobPollNow();
       return;
