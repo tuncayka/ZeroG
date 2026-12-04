@@ -43,6 +43,10 @@ func getMimeType(filePath string) string {
 		return "image/webp"
 	case ".gif":
 		return "image/gif"
+	case ".heic":
+		return "image/heic"
+	case ".heif":
+		return "image/heif"
 	case ".svg":
 		return "image/svg+xml"
 	case ".ico":
@@ -80,7 +84,7 @@ func getArtifactKind(filePath string) string {
 	switch strings.ToLower(filepath.Ext(filePath)) {
 	case ".mp4", ".m4v", ".webm", ".mov":
 		return "video"
-	case ".png", ".jpg", ".jpeg", ".webp", ".gif":
+	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif":
 		return "image"
 	case ".md":
 		return "markdown"

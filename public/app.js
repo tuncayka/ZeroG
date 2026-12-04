@@ -541,14 +541,14 @@ function formatRelativeTime(value) {
   return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
 }
 
-function showToast(message) {
+function showToast(message, durationMs = 2400) {
   if (!message) return;
   el.toast.textContent = message;
   el.toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.toast.hidden = true;
-  }, 2400);
+  }, durationMs);
 }
 
 function isNearBottom(threshold = 120) {
@@ -3003,8 +3003,18 @@ async function uploadSingleFile(file) {
   updateSendButtonState();
 
   try {
+    // Buffer file bytes in memory before building FormData so iOS Safari / WKWebView
+    // cannot revoke the temporary file handle mid-upload when the picker closes.
+    let uploadBlob = file;
+    try {
+      const buf = await file.arrayBuffer();
+      uploadBlob = new Blob([buf], { type: file.type || 'application/octet-stream' });
+    } catch {
+      uploadBlob = file;
+    }
+
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', uploadBlob, file.name || 'upload.bin');
     const res = await fetch('/api/upload', {
       method: 'POST',
       body: formData,
@@ -3029,19 +3039,18 @@ async function uploadSingleFile(file) {
     renderAttachmentBar();
     updateSendButtonState();
   } catch (err) {
+    console.error('[upload] failed:', err);
     state.pendingAttachments = state.pendingAttachments.filter((a) => a.id !== id);
     renderAttachmentBar();
     updateSendButtonState();
-    showToast(`Dosya yüklenemedi: ${err.message}`);
+    showToast(`Dosya yüklenemedi: ${err.message || 'Bağlantı hatası'}`, 5000);
   }
 }
 
-function handleFileSelection(fileList) {
+async function handleFileSelection(fileList) {
   if (!fileList || fileList.length === 0) return;
   const files = Array.from(fileList);
-  for (const file of files) {
-    uploadSingleFile(file);
-  }
+  await Promise.allSettled(files.map((file) => uploadSingleFile(file)));
 }
 
 /* ---------------- 2. Git Status & Diff Sheet ---------------- */
@@ -6107,9 +6116,28 @@ function bindEvents() {
     el.fileUploadInput.click();
   });
 
-  el.fileUploadInput.addEventListener('change', () => {
-    handleFileSelection(el.fileUploadInput.files);
-    el.fileUploadInput.value = '';
+  el.fileUploadInput.addEventListener('change', async () => {
+    try {
+      await handleFileSelection(el.fileUploadInput.files);
+    } finally {
+      el.fileUploadInput.value = '';
+    }
+  });
+
+  el.promptInput.addEventListener('paste', (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const files = [];
+    for (const item of items) {
+      if (item.kind === 'file') {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length > 0) {
+      e.preventDefault();
+      handleFileSelection(files);
+    }
   });
 
   el.attachmentBar.addEventListener('click', (e) => {

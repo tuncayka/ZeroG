@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -84,6 +85,7 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize+(1<<20))
 
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		log.Printf("[upload] ParseMultipartForm error: %v", err)
 		if strings.Contains(strings.ToLower(err.Error()), "too large") {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "File exceeds 25MB limit"})
 			return
@@ -109,6 +111,7 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	safeName := sanitizeUploadFilename(origName)
 
 	if err := os.MkdirAll(uploadDir, 0755); err != nil {
+		log.Printf("[upload] MkdirAll(%s) error: %v", uploadDir, err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to prepare upload directory"})
 		return
 	}
@@ -169,6 +172,7 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	detectedMime := detectUploadMime(origName, sniffBuf)
+	log.Printf("[upload] saved %s (%d bytes, %s)", targetName, totalWritten, detectedMime)
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"path":     absPath,
