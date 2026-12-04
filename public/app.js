@@ -4717,12 +4717,27 @@ function setTerminalExitBadge(mode, text) {
   el.terminalExitBadge.className = `terminal-exit-badge ${mode}`;
 }
 
+function stripTerminalAnsi(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/\r\n/g, '\n')
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b[@-Z\\-_]/g, '')
+    .replace(/\r/g, '\n');
+}
+
 function setTerminalRunningUI(running) {
   state.terminalRunning = running;
-  el.terminalRunBtn.hidden = running;
-  el.terminalRunBtn.disabled = running;
+  el.terminalRunBtn.hidden = false;
+  el.terminalRunBtn.disabled = false;
+  el.terminalRunBtn.textContent = running ? 'Gönder' : 'Çalıştır';
+  el.terminalRunBtn.classList.toggle('is-stdin', running);
+  el.terminalInput.classList.toggle('is-stdin', running);
+  el.terminalInput.placeholder = running ? 'Girdi yaz (Enter gönderir)...' : 'Komut yaz...';
   el.terminalStopBtn.hidden = !running;
   el.terminalStopBtn.disabled = !running;
+  renderTerminalChips();
 }
 
 function appendTerminalNode(text, cls = '') {
@@ -4759,6 +4774,19 @@ function pushTerminalHistory(cmd) {
 }
 
 function renderTerminalChips() {
+  if (state.terminalRunning) {
+    el.terminalQuickChips.innerHTML = [
+      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="enter" title="Enter gönder">Enter ↵</button>',
+      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="y" title="y + Enter gönder">y</button>',
+      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="n" title="n + Enter gönder">n</button>',
+      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="up" title="Yukarı ok">↑</button>',
+      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="down" title="Aşağı ok">↓</button>',
+      '<button type="button" class="term-chip term-chip-danger" data-term-stdin="ctrlc" title="Ctrl+C (Kes)">Ctrl+C</button>',
+      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="ctrld" title="Ctrl+D (EOF)">Ctrl+D</button>',
+    ].join('');
+    return;
+  }
+
   const seen = new Set();
   const chips = [];
 
@@ -4781,6 +4809,40 @@ function renderTerminalChips() {
   }
 
   el.terminalQuickChips.innerHTML = chips.join('');
+}
+
+async function sendTerminalInput(input, { newline = true } = {}) {
+  const runId = state.terminalRunId;
+  if (!state.terminalRunning || !runId) {
+    showToast('Girdi göndermek için çalışan bir komut yok.');
+    return false;
+  }
+  try {
+    const res = await fetch('/api/terminal/input', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId, input: String(input ?? ''), newline }),
+    });
+    if (!res.ok) {
+      let msg = 'Girdi gönderilemedi';
+      try {
+        const errBody = await res.json();
+        if (errBody?.error) msg = errBody.error;
+      } catch {
+        // ignore
+      }
+      showToast(msg);
+      return false;
+    }
+    // In non-PTY pipe fallback mode, echo input locally so the user sees what was sent.
+    if (!state.terminalIsPTY && (input || newline)) {
+      appendTerminalNode(`${input}${newline ? '\n' : ''}`, 'term-muted');
+    }
+    return true;
+  } catch {
+    showToast('Terminal girdisi gönderilemedi.');
+    return false;
+  }
 }
 
 async function stopTerminalCommand() {
@@ -4883,9 +4945,11 @@ async function runTerminalCommand(rawCommand) {
 
       if (eventName === 'init') {
         if (data?.runId) state.terminalRunId = data.runId;
+        state.terminalIsPTY = Boolean(data?.pty);
       } else if (eventName === 'output') {
         if (typeof data?.chunk === 'string' && data.chunk.length > 0) {
-          appendTerminalNode(data.chunk);
+          const clean = stripTerminalAnsi(data.chunk);
+          if (clean.length > 0) appendTerminalNode(clean);
         }
       } else if (eventName === 'done') {
         receivedDone = true;
@@ -4923,6 +4987,7 @@ async function runTerminalCommand(rawCommand) {
   } finally {
     state.terminalAbortController = null;
     state.terminalRunId = '';
+    state.terminalIsPTY = false;
     setTerminalRunningUI(false);
   }
 }
@@ -5636,16 +5701,50 @@ function bindEvents() {
   // Tab 4: Terminal
   el.terminalClearBtn.addEventListener('click', clearTerminalOutput);
   el.terminalStopBtn.addEventListener('click', stopTerminalCommand);
-  el.terminalForm.addEventListener('submit', (e) => {
+  el.terminalForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (state.terminalRunning) {
+      const value = el.terminalInput.value;
+      el.terminalInput.value = '';
+      await sendTerminalInput(value, { newline: true });
+      return;
+    }
     runTerminalCommand();
   });
-  el.terminalQuickChips.addEventListener('click', (e) => {
+  el.terminalQuickChips.addEventListener('click', async (e) => {
+    const stdinChip = e.target.closest('[data-term-stdin]');
+    if (stdinChip && state.terminalRunning) {
+      const action = stdinChip.dataset.termStdin;
+      if (action === 'enter') await sendTerminalInput('', { newline: true });
+      else if (action === 'y') await sendTerminalInput('y', { newline: true });
+      else if (action === 'n') await sendTerminalInput('n', { newline: true });
+      else if (action === 'up') await sendTerminalInput('\x1b[A', { newline: false });
+      else if (action === 'down') await sendTerminalInput('\x1b[B', { newline: false });
+      else if (action === 'ctrlc') await sendTerminalInput('\x03', { newline: false });
+      else if (action === 'ctrld') await sendTerminalInput('\x04', { newline: false });
+      return;
+    }
     const chip = e.target.closest('[data-term-cmd]');
     if (!chip || !chip.dataset.termCmd) return;
     runTerminalCommand(chip.dataset.termCmd);
   });
-  el.terminalInput.addEventListener('keydown', (e) => {
+  el.terminalOutput.addEventListener('click', () => {
+    if (!state.terminalRunning) return;
+    const sel = window.getSelection();
+    if (sel && sel.toString().length > 0) return;
+    el.terminalInput.focus();
+  });
+  el.terminalInput.addEventListener('keydown', async (e) => {
+    if (state.terminalRunning) {
+      if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        await sendTerminalInput('\x03', { newline: false });
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        await sendTerminalInput('\x04', { newline: false });
+      }
+      return;
+    }
     if (e.key === 'ArrowUp') {
       if (state.terminalHistory.length === 0) return;
       e.preventDefault();

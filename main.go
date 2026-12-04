@@ -303,6 +303,7 @@ func main() {
 	mux.HandleFunc("/api/file", handleReadFile)
 	mux.HandleFunc("/api/project-media", handleProjectMedia)
 	mux.HandleFunc("/api/terminal/run", handleTerminalRun)
+	mux.HandleFunc("/api/terminal/input", handleTerminalInput)
 	mux.HandleFunc("/api/terminal/stop", handleTerminalStop)
 
 	// Fallback: unknown /api/* -> 404 JSON, else static files from public/
