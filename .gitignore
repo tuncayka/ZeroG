@@ -1,0 +1,30 @@
+# Build output
+antigravity-mobile
+
+# Local environment overrides (never commit!)
+.env
+.env.*
+!.env.example
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Logs, PIDs & runtime data
+*.log
+*.pid
+*.db
+*.db-shm
+*.db-wal
+*.pb
+zerog_*.json
+zerog_uploads/
+*.plist
+
+# Local AI tool state
+.claude/
+.gemini/

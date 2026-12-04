@@ -1,0 +1,167 @@
+# ZeroG — Tailscale Remote Mobile for Antigravity
+
+**ZeroG**, evdeki Mac'inde kurulu **Google Antigravity** ortamına iPhone ve mobil cihazlardan **Tailscale** özel ağı üzerinden güvenli, hızlı ve akıcı şekilde erişmeni sağlayan **sıfır dış bağımlılıklı Go + Mobil PWA** uygulamasıdır.
+
+---
+
+## Ne İşe Yarar?
+
+* Evdeki Mac'inin başında değilken telefonundan mevcut projelerine, sohbet geçmişine, kod dosyalarına, üretilen video/görsellere ve terminaline erişmeni sağlar.
+* Modemden port açmadan, ngrok veya genel internete açık tünel kullanmadan yalnızca kendi **Tailscale (Tailnet)** cihazların arasında uçtan uca şifreli HTTPS bağlantı kurar.
+* Hiçbir 3. parti Node/npm paketi veya harici Go modülü içermez; saf Go standart kütüphanesiyle tek bir native binary (`./antigravity-mobile`) olarak ~15–20 MB RAM ile çalışır.
+
+---
+
+## Özellikler
+
+### Sol Menü & Proje Yönetimi
+* **Proje Bazlı Sol Menü:** Yalnızca `~/projects/apps/` altındaki gerçek projelerini ve onlara ait mevcut Antigravity sohbetlerini açılır-kapanır başlıklar altında listeler; en son aktif sohbet her zaman en üstte görünür ve test/gölge/Görev-Hedef kayıtları otomatik filtrelenir.
+* **+ Yeni Proje:** Doğrudan telefondan `~/projects/apps/<proje_adi>` klasörü oluşturup yeni sohbet başlatabilirsin.
+* **Hızlı Geçmiş & Arama:** Binlerce mesajlı büyük sohbetleri son 80 mesajla anında açar; üstteki **"↑ Daha eski mesajları yükle"** butonuyla geçmişi adım adım yükler.
+
+### Akıcı Mobil Sohbet & Arka Plan Yürütme
+* **Doğrudan Antigravity Masaüstü Senkronu (ACP):** Resmi `agy acp --app-data-dir antigravity` (Agent Client Protocol) üzerinden konuşarak mobilde yazdığın mesajları doğrudan orijinal Antigravity Masaüstü oturumlarıyla senkronize eder.
+* **Kesintisiz Arka Plan İşleri (`ChatJob`):** Mesaj gönderdiğinde ajan arka planda bağımsız olarak çalışır. iPhone ekranını kilitleyip başka uygulamaya geçsen bile işlem kesilmez; geri döndüğünde canlı akışa otomatik bağlanır.
+* **Mesaj Kuyruğu & Masaüstü Devir:** Ajan çalışırken yeni mesaj sıraya alınabilir (**Şimdi Gönder** seçeneğiyle) ve sohbet bağlamı masaüstüne devredilebilir.
+* **Aktif Model, Effort ve Mod Kontrolü:** Yazma kutusunun üzerinde gerçek seçili **Model** (tek dokunuşla model seçici), senkron **Effort** (`Low` / `Med` / `High` / `XHigh`), **Mod** (`Auto` / `Plan` / `Accept Edits`) ve hızlı **`/` komut menüsü** (`/plan`, `/swarm`, `/grill-me`, `/compact`, `/goal`, `/boost`, `/learn`) bulunur.
+* **Fotoğraf / Ekran Görüntüsü / Dosya Yükleme:** Mesaj kutusundaki ataş butonundan 25 MB'a kadar görsel veya dosya ekleyebilir, ajanın doğrudan incelemesini sağlayabilirsin.
+* **Uygulama İçi Medya & Belge Görüntüleyici:** Sohbetteki yerel resim, video ve kod/markdown bağlantıları sayfadan kopmadan ZeroG'nin kendi lightbox, video oynatıcı veya belge modalında açılır.
+* **Canlı Takip (Live Tail):** Masaüstü sohbetlerinde yeni adımlar oluştukça üst barda yeşil **Canlı** göstergesiyle otomatik yenilenir.
+
+### Agent Manager 4 Sekmeli Sağ Panel
+Üst bardaki **Proje Paneli** butonuyla (veya sağ kenardan kaydırarak) açılır; panel başlığında doğrudan **📁 Proje Seçici** açılır menüsü bulunur (açılışta en son aktif proje otomatik seçilir):
+1. **📁 Dosyalar:** Aktif projenin (`~/projects/apps/<proje>`) klasör ağacında gezme, kod/markdown okuma ve görsel/video açma.
+2. **🎬 Medya:** Hem sohbet çıktıları hem de proje klasöründe üretilen `.mp4` / `.mov` / `.webm` videoları (iPhone Safari HTTP `Range` akış destekli) ve görseller.
+3. **🔀 Git:** Aktif dal, değişen dosyalar listesi ve yeşil/kırmızı renkli unified diff görünümü.
+4. **💻 Terminal:** Aktif proje klasöründe canlı çıktı akışlı (SSE) komut çalıştırma, hızlı komut çipleri, komut geçmişi, iOS klavye uyumu ve **Durdur** butonu.
+
+### Bildirimler & Kullanım İstatistikleri
+* **🔔 iPhone PWA Push Bildirimleri:** Saf Go stdlib ile VAPID + RFC 8291 şifreli Web Push desteği. Görev bitince iPhone'a bildirim gönderir ve bildirime dokunulduğunda **doğrudan ilgili sohbete (deep-link)** açılır.
+* **📊 Kullanım (Usage) Ekranı:** Yerel Antigravity transkriptlerinden **Son 5 Saat**, **Son 24 Saat**, **Son 7 Gün**, **Aktif Sohbet**, **Toplam** (input/output/cache oranı) ve **Proje Bazlı** token kullanımı + yakalanan `429` limit uyarıları.
+
+---
+
+## Nasıl Kullanılır?
+
+### 1. Sunucuyu Yönetme (Mac)
+
+#### Önerilen: Sürekli Ayakta Kalan macOS `launchd` Servisi
+ZeroG, `~/Library/LaunchAgents/com.zerog.mobile.plist` ile macOS kullanıcı servisi (`KeepAlive: true`, `RunAtLoad: true`) olarak çalışır; Terminal veya Antigravity kapansa bile kesintisiz ayakta kalır ve çökme durumunda 3 sn içinde otomatik yeniden başlar:
+
+```bash
+# Yeni derleme sonrası veya gerektiğinde yeniden başlat:
+launchctl kickstart -k "gui/$(id -u)/com.zerog.mobile"
+
+# Servisi durdur:
+launchctl bootout "gui/$(id -u)" ~/Library/LaunchAgents/com.zerog.mobile.plist
+
+# Servisi tekrar yükle:
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.zerog.mobile.plist
+
+# Canlı logları izle:
+tail -f /tmp/zerog.log
+```
+
+#### Manuel Yönetim (`start_zerog.sh`)
+`launchd` servisi kapalıyken manuel olarak `nohup` ile yönetmek istersen:
+
+```bash
+cd /path/to/tailscale_remote_mobile
+
+# İsteğe bağlı: özel klasör veya Tailscale URL için .env oluştur
+cp .env.example .env
+
+./start_zerog.sh start     # Arka planda başlatır (127.0.0.1:3847)
+./start_zerog.sh status    # Çalışma durumunu ve adresleri gösterir
+./start_zerog.sh logs      # Canlı logları (/tmp/zerog.log) izler
+./start_zerog.sh restart   # Yeniden başlatır
+./start_zerog.sh rebuild   # Go binary'yi yeniden derler ve başlatır
+./start_zerog.sh stop      # Sunucuyu durdurur
+```
+
+Alternatif olarak ön planda (tek terminal oturumunda) çalıştırmak için:
+```bash
+./start.sh
+```
+
+### 2. Tailscale Serve Ayarı (Tek Seferlik)
+Mac ve iPhone'da aynı hesapla **Tailscale** açıkken, yerel portu yalnızca kendi Tailnet ağına HTTPS olarak yayınlamak için:
+
+```bash
+/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg 3847
+```
+
+* Durumu görmek için: `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve status`
+* Yayını kapatmak için: `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --https=443 off`
+
+> **Güvenlik Notu:** Tailscale ayarlarında **HTTPS certificates** açık, **Tailscale Funnel** mutlaka **KAPALI** olmalıdır. Böylece ZeroG genel internete asla açılmaz.
+
+### 3. iPhone'a Kurulum (PWA) ve Push Bildirimleri
+1. iPhone'da **Tailscale** uygulamasının aktif olduğundan emin ol.
+2. **Safari**'de Tailscale Serve adresini aç (ör. `https://<cihaz-adin>.<tailnet-adin>.ts.net/`).
+3. Alt menüden **Paylaş (↑) → Ana Ekrana Ekle**'ye dokun; **ZeroG** ana ekranına ikon olarak eklenir.
+4. Push bildirimleri için ZeroG'yi **Ana Ekrandaki ikonundan** aç → sağ üst **Ayarlar (⚙)** → **Bildirimler (Push)**'ı aç ve **Test Bildirimi** ile doğrula.
+
+### 4. Mac'te Erişim
+Aynı ZeroG arayüzüne Mac tarayıcısından doğrudan `http://127.0.0.1:3847` adresinden de erişebilirsin.
+
+---
+
+## Güvenlik Mimarisi
+
+* **Localhost Binding:** Sunucu yalnızca `127.0.0.1:3847` üzerinde dinler (`0.0.0.0` kullanılmaz).
+* **Özel WireGuard Ağı:** Dış erişim yalnızca Tailscale Serve (Funnel kapalı) üzerinden kimliği doğrulanmış cihazlarla sınırlıdır.
+* **Klasör Sınırları (Path Containment):**
+  * `/api/files`, `/api/file`, `/api/project-media`, `/api/git/*` ve `/api/terminal/*` uçları yalnızca yapılandırılan proje klasörüne (`ZEROG_PROJECTS_DIR`, varsayılan `~/projects/apps/`) izin verir; dışarı taşma denemelerine `403` döner.
+  * `/api/media` yalnızca `~/.gemini/antigravity`, `~/.gemini/antigravity-cli` ve `~/projects` altındaki geçerli dosyaları sunar.
+* **İzin Güvenliği:** `agy` çalıştırılırken `--dangerously-skip-permissions` bayrağı kullanılmaz.
+
+---
+
+## Proje Yapısı
+
+```text
+tailscale_remote_mobile/
+├── main.go            # HTTP sunucu, yönlendirme ve statik dosya servisi
+├── config.go          # Port, .env yükleme ve dinamik dizin yapılandırması
+├── .env.example       # İsteğe bağlı ortam değişkenleri şablonu
+├── LICENSE            # PolyForm Noncommercial License 1.0.0
+├── db.go              # conversation_summaries.db salt-okunur sorguları ve ~/projects/apps yönetimi
+├── transcript.go      # transcript.jsonl ayrıştırma, sayfalama ve artifact toplama
+├── agy.go             # Arka plan ChatJob yürütücüsü, model listesi ve sohbet eşleştirme
+├── acp.go             # agy acp (Agent Client Protocol) JSON-RPC 2.0 masaüstü senkron istemcisi
+├── acp_test.go        # ACP akışı ve ayrıştırma birim testleri
+├── db_test.go         # Sol menü sohbet filtreleme birim ve SQLite testleri
+├── media.go           # Range destekli medya/video akışı ve path doğrulama
+├── upload.go          # Fotoğraf/dosya yükleme (maks. 25 MB)
+├── git.go             # Git status ve unified diff uçları
+├── files.go           # Proje klasör tarayıcı, dosya okuyucu ve proje medya tarayıcı
+├── terminal.go        # Canlı SSE terminal çalıştırıcı ve process-group durdurucu
+├── watch.go           # Masaüstü sohbetleri için SSE canlı takip (Live Tail)
+├── push.go            # Saf Go stdlib VAPID + RFC 8291 Web Push
+├── usage.go           # Token kullanım istatistikleri ve limit takibi
+├── start_zerog.sh     # Arka plan servis yönetim betiği (start/stop/restart/rebuild/status/logs)
+├── start.sh           # Ön plan başlatma betiği
+└── public/
+    ├── index.html     # ZeroG mobil PWA iskeleti
+    ├── styles.css     # Koyu tema, iPhone safe-area ve klavye düzeni
+    ├── app.js         # İstemci mantığı, Markdown, iş polling, sağ panel ve modallar
+    ├── sw.js          # PWA Service Worker (Web Push)
+    ├── manifest.webmanifest
+    └── icon.svg
+```
+
+---
+
+## Bilinen Notlar
+
+* **Mac Uyku Modu:** Evden çıktığında Mac uykuya geçerse erişim kesilir; güç adaptöründeyken otomatik uykuyu kapatman (veya `caffeinate -s` kullanman) önerilir.
+* **Video Formatı:** iPhone Safari `.mp4` (H.264/HEVC) ve `.mov` videoları yerel olarak en sorunsuz oynatır.
+* **Masaüstü Senkronu:** ZeroG, `agy acp --app-data-dir antigravity` protokolünü kullanarak mobil mesajları doğrudan Antigravity Masaüstü oturumlarına yazar; eski `antigravity-cli` bağlantılı sohbetler de zaman damgasına göre kronolojik olarak birleştirilir. Antigravity Masaüstü penceresi açık olan sohbeti RAM'de önbelleklediği için ZeroG'den yazılan yeni mesajları masaüstü penceresinde görmek için başka bir sohbete tıklayıp geri dönmen (veya pencereyi yenilemen) yeterlidir.
+* **Sıfır Boşta Limit Tüketimi:** ZeroG arka planda boşta çalışırken hiçbir AI modeline istek atmaz; yalnızca sen yeni bir mesaj gönderdiğinde kota kullanılır.
+
+---
+
+## Lisans
+
+Bu proje **PolyForm Noncommercial License 1.0.0** ile lisanslanmıştır. Kişisel ve ticari olmayan kullanımlar serbesttir; ticari kullanım veya ücretli ürün/hizmete dönüştürme izne tabidir. Ayrıntılar için [`LICENSE`](./LICENSE) dosyasına bakın.

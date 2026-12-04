@@ -1,0 +1,20 @@
+{
+  "name": "ZeroG",
+  "short_name": "ZeroG",
+  "description": "Tailscale üzerinden Antigravity mobil sohbet arayüzü",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
