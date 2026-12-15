@@ -1784,16 +1784,87 @@ function formatMessageTimestamp(value) {
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function appendMessageTimestamp(wrapper, createdAt, role) {
+const MSG_COPY_ICON_SVG =
+  '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>' +
+  '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>' +
+  '</svg>';
+
+const MSG_REUSE_ICON_SVG =
+  '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M12 20h9"></path>' +
+  '<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>' +
+  '</svg>';
+
+function renderMessageFooter(wrapper, { createdAt = '', role = 'assistant', rawText = '' } = {}) {
+  if (!wrapper) return;
   const formatted = formatMessageTimestamp(createdAt);
-  if (!formatted || !wrapper) return;
-  let tsEl = wrapper.querySelector('.msg-timestamp');
-  if (!tsEl) {
-    tsEl = document.createElement('div');
-    tsEl.className = `msg-timestamp ${role === 'user' ? 'msg-timestamp-user' : 'msg-timestamp-assistant'}`;
-    wrapper.appendChild(tsEl);
+  const textToCopy = String(rawText || '').trim();
+  if (!formatted && !textToCopy) return;
+
+  let footer = wrapper.querySelector('.msg-footer');
+  if (!footer) {
+    footer = document.createElement('div');
+    footer.className = `msg-footer ${role === 'user' ? 'msg-footer-user' : 'msg-footer-assistant'}`;
+    wrapper.appendChild(footer);
   }
-  tsEl.textContent = formatted;
+  footer.innerHTML = '';
+
+  const actions = document.createElement('div');
+  actions.className = 'msg-actions';
+
+  if (textToCopy) {
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'msg-action-btn';
+    copyBtn.title = 'Mesajı kopyala';
+    copyBtn.setAttribute('aria-label', 'Mesajı kopyala');
+    copyBtn.innerHTML = `${MSG_COPY_ICON_SVG}<span>Kopyala</span>`;
+    copyBtn.addEventListener('click', async () => {
+      const ok = await copyTextReliable(textToCopy);
+      if (ok) {
+        copyBtn.classList.add('is-copied');
+        copyBtn.innerHTML = '<span>✓ Kopyalandı</span>';
+        setTimeout(() => {
+          copyBtn.classList.remove('is-copied');
+          copyBtn.innerHTML = `${MSG_COPY_ICON_SVG}<span>Kopyala</span>`;
+        }, 1600);
+      } else {
+        showToast('Kopyalanamadı');
+      }
+    });
+    actions.appendChild(copyBtn);
+
+    if (role === 'user') {
+      const reuseBtn = document.createElement('button');
+      reuseBtn.type = 'button';
+      reuseBtn.className = 'msg-action-btn';
+      reuseBtn.title = 'Mesaj kutusuna al';
+      reuseBtn.setAttribute('aria-label', 'Mesaj kutusuna al');
+      reuseBtn.innerHTML = `${MSG_REUSE_ICON_SVG}<span>Kutuya Al</span>`;
+      reuseBtn.addEventListener('click', () => {
+        el.promptInput.value = textToCopy;
+        autoResizeInput();
+        updateSendButtonState();
+        el.promptInput.focus();
+      });
+      actions.appendChild(reuseBtn);
+    }
+  }
+
+  const tsEl = formatted ? document.createElement('span') : null;
+  if (tsEl) {
+    tsEl.className = 'msg-timestamp';
+    tsEl.textContent = formatted;
+  }
+
+  if (role === 'user') {
+    if (actions.childElementCount > 0) footer.appendChild(actions);
+    if (tsEl) footer.appendChild(tsEl);
+  } else {
+    if (tsEl) footer.appendChild(tsEl);
+    if (actions.childElementCount > 0) footer.appendChild(actions);
+  }
 }
 
 function createErrorBannerWithRetry(message, retryItem, { userEl = null, assistantEl = null } = {}) {
@@ -1911,7 +1982,7 @@ function createMessageElement(msg) {
     }
 
     wrapper.appendChild(bubble);
-    appendMessageTimestamp(wrapper, msg.createdAt, 'user');
+    renderMessageFooter(wrapper, { createdAt: msg.createdAt, role: 'user', rawText: msg.content || '' });
     return wrapper;
   }
 
@@ -1943,7 +2014,7 @@ function createMessageElement(msg) {
     wrapper.appendChild(mediaSlot);
   }
 
-  appendMessageTimestamp(wrapper, msg.createdAt, 'assistant');
+  renderMessageFooter(wrapper, { createdAt: msg.createdAt, role: 'assistant', rawText: msg.content || '' });
   return wrapper;
 }
 
@@ -2487,7 +2558,11 @@ function finalizeJob(assistantEl, job, viewConvId) {
       assistantEl.appendChild(errDiv);
     }
 
-    appendMessageTimestamp(assistantEl, job.updatedAt || new Date().toISOString(), 'assistant');
+    renderMessageFooter(assistantEl, {
+      createdAt: job.updatedAt || new Date().toISOString(),
+      role: 'assistant',
+      rawText: text || '',
+    });
 
     if (isNearBottom(180)) {
       scrollToBottom(true);
@@ -2979,7 +3054,11 @@ async function sendMessagePayload(item) {
       assistantEl,
     });
     assistantEl.appendChild(errDiv);
-    appendMessageTimestamp(assistantEl, new Date().toISOString(), 'assistant');
+    renderMessageFooter(assistantEl, {
+      createdAt: new Date().toISOString(),
+      role: 'assistant',
+      rawText: '',
+    });
     if (state.activeConversationId) {
       startConversationWatch(state.activeConversationId);
     }
@@ -3063,6 +3142,68 @@ function renderAttachmentBar() {
     .join('');
 }
 
+async function compressImageBlobIfBeneficial(blob, fileName, { maxDim = 1600, quality = 0.82 } = {}) {
+  const mime = String(blob.type || '').toLowerCase();
+  const lowerName = String(fileName || '').toLowerCase();
+  const isCompressible =
+    mime === 'image/jpeg' ||
+    mime === 'image/jpg' ||
+    mime === 'image/png' ||
+    mime === 'image/webp' ||
+    (!mime && /\.(jpe?g|png|webp)$/.test(lowerName));
+  if (!isCompressible || blob.size < 180 * 1024) {
+    return { blob, name: fileName };
+  }
+
+  let objectUrl = '';
+  try {
+    objectUrl = URL.createObjectURL(blob);
+    const img = await new Promise((resolve, reject) => {
+      const elImg = new Image();
+      elImg.onload = () => resolve(elImg);
+      elImg.onerror = () => reject(new Error('image decode failed'));
+      elImg.src = objectUrl;
+    });
+
+    const srcW = img.naturalWidth || img.width || 0;
+    const srcH = img.naturalHeight || img.height || 0;
+    if (srcW <= 0 || srcH <= 0) {
+      return { blob, name: fileName };
+    }
+
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const dstW = Math.max(1, Math.round(srcW * scale));
+    const dstH = Math.max(1, Math.round(srcH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = dstW;
+    canvas.height = dstH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { blob, name: fileName };
+
+    // Fill white behind transparent PNGs before encoding JPEG
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, dstW, dstH);
+    ctx.drawImage(img, 0, 0, dstW, dstH);
+
+    const compressed = await new Promise((resolve) => {
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', quality);
+    });
+    if (!compressed || compressed.size >= blob.size) {
+      return { blob, name: fileName };
+    }
+
+    const nextName = /\.[a-z0-9]+$/i.test(fileName)
+      ? fileName.replace(/\.[a-z0-9]+$/i, '.jpg')
+      : `${fileName || 'image'}.jpg`;
+    return { blob: compressed, name: nextName };
+  } catch {
+    return { blob, name: fileName };
+  } finally {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
+}
+
 async function uploadSingleFile(file) {
   const id = ++attachmentSeq;
   const entry = {
@@ -3082,6 +3223,7 @@ async function uploadSingleFile(file) {
     // Buffer file bytes in memory before building FormData so iOS Safari / WKWebView
     // cannot revoke the temporary file handle mid-upload when the picker closes.
     let uploadBlob = file;
+    let uploadName = file.name || 'upload.bin';
     try {
       const buf = await file.arrayBuffer();
       uploadBlob = new Blob([buf], { type: file.type || 'application/octet-stream' });
@@ -3089,8 +3231,12 @@ async function uploadSingleFile(file) {
       uploadBlob = file;
     }
 
+    const optimized = await compressImageBlobIfBeneficial(uploadBlob, uploadName);
+    uploadBlob = optimized.blob;
+    uploadName = optimized.name;
+
     const formData = new FormData();
-    formData.append('file', uploadBlob, file.name || 'upload.bin');
+    formData.append('file', uploadBlob, uploadName);
     const res = await fetch('/api/upload', {
       method: 'POST',
       body: formData,
