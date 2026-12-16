@@ -656,6 +656,61 @@ func validateAttachmentPaths(attachments []ChatAttachment) ([]string, error) {
 	return valid, nil
 }
 
+const (
+	inlineSafeAttachmentMaxBytes = 2 << 20 // 2 MB
+)
+
+func isVideoOrHeavyMediaExt(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi",
+		".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac",
+		".zip", ".tar", ".gz", ".tgz", ".7z", ".rar", ".dmg", ".pkg", ".ipa", ".apk":
+		return true
+	default:
+		return false
+	}
+}
+
+func formatAttachmentMB(size int64) string {
+	mb := float64(size) / (1024.0 * 1024.0)
+	if mb < 0.1 {
+		return fmt.Sprintf("%.0f KB", float64(size)/1024.0)
+	}
+	return fmt.Sprintf("%.1f MB", mb)
+}
+
+func buildAttachmentPromptPrefix(validAttachments []string) string {
+	if len(validAttachments) == 0 {
+		return ""
+	}
+	var safeInspect []string
+	var heavyFiles []string
+
+	for _, p := range validAttachments {
+		var size int64
+		if info, err := os.Stat(p); err == nil {
+			size = info.Size()
+		}
+		if isVideoOrHeavyMediaExt(p) || size > inlineSafeAttachmentMaxBytes {
+			heavyFiles = append(heavyFiles, fmt.Sprintf("%s (%s)", p, formatAttachmentMB(size)))
+		} else {
+			safeInspect = append(safeInspect, p)
+		}
+	}
+
+	var parts []string
+	if len(safeInspect) > 0 {
+		parts = append(parts, fmt.Sprintf("[Kullanıcı ekli dosya(lar) yükledi — incele: %s]", strings.Join(safeInspect, ", ")))
+	}
+	if len(heavyFiles) > 0 {
+		parts = append(parts, fmt.Sprintf(
+			"[Kullanıcı büyük/medya dosya(lar) yükledi: %s — DİKKAT: 24 MB inline medya limitini aşmamak için bu dosyaları doğrudan read_file ile açma; inceleme gerekiyorsa ffprobe/ffmpeg veya terminal araçlarıyla işle ve çıktıyı yalnızca dosya yolu/link olarak paylaş]",
+			strings.Join(heavyFiles, ", "),
+		))
+	}
+	return strings.Join(parts, "\n")
+}
+
 func formatPushPreview(text string, isErr bool) string {
 	cleaned := strings.Join(strings.Fields(strings.TrimSpace(text)), " ")
 	if isErr {
@@ -819,7 +874,7 @@ func handleChatStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(validAttachments) > 0 {
-		prefix := fmt.Sprintf("[Kullanıcı ekli dosya(lar) yükledi — incele: %s]", strings.Join(validAttachments, ", "))
+		prefix := buildAttachmentPromptPrefix(validAttachments)
 		if prompt != "" {
 			prompt = prefix + "\n\n" + prompt
 		} else {

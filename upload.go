@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -172,6 +174,17 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	detectedMime := detectUploadMime(origName, sniffBuf)
+
+	// On macOS, convert uploaded HEIC/HEIF photos to compact 1600px JPEG via built-in `sips`
+	// so they preview everywhere and stay tiny inside Antigravity's 24MB inline media budget.
+	if convertedPath, convertedName, convertedOrig, convertedSize, ok := maybeConvertHEICToJPEG(absPath, targetName, origName); ok {
+		absPath = convertedPath
+		targetName = convertedName
+		origName = convertedOrig
+		totalWritten = convertedSize
+		detectedMime = "image/jpeg"
+	}
+
 	log.Printf("[upload] saved %s (%d bytes, %s)", targetName, totalWritten, detectedMime)
 
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -181,4 +194,43 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		"mimeType": detectedMime,
 		"size":     totalWritten,
 	})
+}
+
+func maybeConvertHEICToJPEG(srcPath, targetName, origName string) (string, string, string, int64, bool) {
+	ext := strings.ToLower(filepath.Ext(srcPath))
+	if ext != ".heic" && ext != ".heif" {
+		return "", "", "", 0, false
+	}
+
+	sipsBin, err := exec.LookPath("sips")
+	if err != nil || sipsBin == "" {
+		if info, statErr := os.Stat("/usr/bin/sips"); statErr == nil && !info.IsDir() {
+			sipsBin = "/usr/bin/sips"
+		} else {
+			return "", "", "", 0, false
+		}
+	}
+
+	dstPath := strings.TrimSuffix(srcPath, filepath.Ext(srcPath)) + ".jpg"
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, sipsBin, "-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", "1600", srcPath, "--out", dstPath)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		log.Printf("[upload] sips HEIC->JPEG failed (%v): %s", err, strings.TrimSpace(string(out)))
+		_ = os.Remove(dstPath)
+		return "", "", "", 0, false
+	}
+
+	info, err := os.Stat(dstPath)
+	if err != nil || info.Size() <= 0 {
+		_ = os.Remove(dstPath)
+		return "", "", "", 0, false
+	}
+
+	_ = os.Remove(srcPath)
+	newTarget := strings.TrimSuffix(targetName, filepath.Ext(targetName)) + ".jpg"
+	newOrig := strings.TrimSuffix(origName, filepath.Ext(origName)) + ".jpg"
+	log.Printf("[upload] converted HEIC -> JPEG: %s (%d bytes)", newTarget, info.Size())
+	return dstPath, newTarget, newOrig, info.Size(), true
 }
