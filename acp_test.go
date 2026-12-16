@@ -108,7 +108,7 @@ func TestACPClientCallAndStreaming(t *testing.T) {
 						"sessionId": "sess-1",
 						"update": map[string]any{
 							"sessionUpdate": "agent_message_chunk",
-							"content":       map[string]any{"type": "text", "text": "Merhaba!"},
+							"content":       map[string]any{"type": "text", "text": "Hello!"},
 						},
 					},
 				})
@@ -149,8 +149,8 @@ func TestACPClientCallAndStreaming(t *testing.T) {
 	if !strings.Contains(string(res), "end_turn") {
 		t.Fatalf("unexpected prompt result: %s", string(res))
 	}
-	if gotText.String() != "Merhaba!" {
-		t.Fatalf("expected 'Merhaba!', got %q", gotText.String())
+	if gotText.String() != "Hello!" {
+		t.Fatalf("expected 'Hello!', got %q", gotText.String())
 	}
 	if gotThinking.String() != "thinking..." {
 		t.Fatalf("expected 'thinking...', got %q", gotThinking.String())

@@ -288,7 +288,7 @@ func main() {
 			}
 			dec := json.NewDecoder(io.LimitReader(r.Body, 1<<16))
 			if err := dec.Decode(&req); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Geçersiz JSON isteği"})
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON body"})
 				return
 			}
 			effectiveTitle, isCustom, err := setCustomTitle(id, req.Title)
@@ -366,7 +366,7 @@ func main() {
 			}
 			dec := json.NewDecoder(io.LimitReader(r.Body, 1<<16))
 			if err := dec.Decode(&req); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Geçersiz JSON isteği"})
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON body"})
 				return
 			}
 			ws, status, errMsg := createWorkspace(req.Name)

@@ -39,7 +39,7 @@ jobs:
         run: GOOS=darwin GOARCH=arm64 go build ./...
 
       - name: Check frontend JavaScript syntax
-        run: node --check public/app.js && node --check public/sw.js
+        run: node --check public/i18n.js && node --check public/app.js && node --check public/sw.js
 
       - name: Check shell scripts syntax
         run: bash -n start.sh start_zerog.sh

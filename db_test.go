@@ -24,13 +24,23 @@ func TestFilterShouldHideConversation(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "desktop continuation prefix in preview",
+			name: "desktop continuation prefix (legacy Turkish) in preview",
 			conv: ConversationSummary{ID: "c1", Title: "", Preview: `[Önceki masaüstü sohbetinden devam ediyorsun ("My Chat"). Son mesajların özeti:`},
 			want: true,
 		},
 		{
-			name: "desktop continuation prefix in title with leading spaces",
+			name: "desktop continuation prefix (legacy Turkish) in title with leading spaces",
 			conv: ConversationSummary{ID: "c2", Title: `  [Önceki masaüstü sohbetinden devam ediyorsun ("Test")`, Preview: "hello"},
+			want: true,
+		},
+		{
+			name: "desktop continuation prefix (English) in preview",
+			conv: ConversationSummary{ID: "c1-en", Title: "", Preview: `[Previous desktop conversation summary ("My Chat"). Recent messages:`},
+			want: true,
+		},
+		{
+			name: "desktop continuation prefix (English) in title with leading spaces",
+			conv: ConversationSummary{ID: "c2-en", Title: `  [Previous desktop conversation summary ("Test")`, Preview: "hello"},
 			want: true,
 		},
 		{
@@ -70,7 +80,7 @@ func TestFilterShouldHideConversation(t *testing.T) {
 		},
 		{
 			name: "titled desktop chat with gorev preview is kept",
-			conv: ConversationSummary{ID: "c10", Title: "Sample Project Rate Limit Ayarı", Preview: "GÖREV: Supabase ayarı"},
+			conv: ConversationSummary{ID: "c10", Title: "Sample Project Rate Limit Setting", Preview: "GÖREV: Supabase config"},
 			want: false,
 		},
 	}
@@ -128,6 +138,7 @@ INSERT INTO conversation_summaries VALUES
 ('smoke-3', '', 0, '', 'Reply ok', 2, '2026-11-24T18:23:00Z', '[]', 'done', '', 'antigravity'),
 ('cont-1', '', 0, '', '[Önceki masaüstü sohbetinden devam ediyorsun ("Real Desktop Chat"). Son mesajların özeti:', 3, '2026-11-24T18:24:00Z', '[]', 'done', '', 'antigravity'),
 ('cont-2', '', 0, '[Önceki masaüstü sohbetinden devam ediyorsun ("Another")', 'Normal preview', 3, '2026-11-24T18:25:00Z', '[]', 'done', '', 'antigravity'),
+('cont-3', '', 0, '', '[Previous desktop conversation summary ("Real Desktop Chat"). Recent messages:', 3, '2026-11-24T18:25:15Z', '[]', 'done', '', 'antigravity'),
 ('cli-src-1', '', 0, '', 'GÖREV (tek): Claude agy task', 3, '2026-11-24T18:25:30Z', '[]', 'done', 'CORTEX_TRAJECTORY_SOURCE_CLI', 'antigravity'),
 ('cli-dir-1', '', 0, '', 'HEDEF: Another CLI task', 3, '2026-11-24T18:25:45Z', '[]', 'done', '', 'antigravity-cli'),
 ('real-2', '', 0, '', 'Actual user question', 1, '2026-11-24T18:26:00Z', '[]', 'done', '', 'antigravity'),
@@ -154,8 +165,8 @@ INSERT INTO conversation_summaries VALUES
 		if c.ID == linkedShadowID {
 			t.Fatalf("linked shadow conversation %s should have been filtered out", linkedShadowID)
 		}
-		if strings.HasPrefix(strings.TrimSpace(c.Title), desktopContinuePrefix) ||
-			strings.HasPrefix(strings.TrimSpace(c.Preview), desktopContinuePrefix) {
+		if hasDesktopContinuePrefix(strings.TrimSpace(c.Title)) ||
+			hasDesktopContinuePrefix(strings.TrimSpace(c.Preview)) {
 			t.Fatalf("continuation entry should have been filtered out: %+v", c)
 		}
 		if strings.TrimSpace(c.Title) == "" && hiddenSmokeTestPrompts[strings.ToLower(strings.TrimSpace(c.Preview))] {
@@ -170,14 +181,14 @@ func TestCustomConversationTitles(t *testing.T) {
 	customTitlesFile = filepath.Join(tmpDir, "custom_titles.json")
 	defer func() { customTitlesFile = origFile }()
 
-	title, isCustom, err := setCustomTitle("conv-123", "  Yeni   Özel Başlık  ")
+	title, isCustom, err := setCustomTitle("conv-123", "  New   Custom Title  ")
 	if err != nil {
 		t.Fatalf("setCustomTitle failed: %v", err)
 	}
-	if !isCustom || title != "Yeni Özel Başlık" {
+	if !isCustom || title != "New Custom Title" {
 		t.Fatalf("unexpected result: title=%q custom=%v", title, isCustom)
 	}
-	if got := getCustomTitle("conv-123"); got != "Yeni Özel Başlık" {
+	if got := getCustomTitle("conv-123"); got != "New Custom Title" {
 		t.Fatalf("expected persisted custom title, got %q", got)
 	}
 
@@ -191,5 +202,36 @@ func TestCustomConversationTitles(t *testing.T) {
 	}
 	if got := getCustomTitle("conv-123"); got != "" {
 		t.Fatalf("expected empty custom title after clear, got %q", got)
+	}
+}
+
+func TestStripDesktopContextPrefix(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "English desktop context prefix",
+			in:   "[Previous desktop conversation summary (\"My Chat\"). Recent messages:\n- User: hi\n---\nUser's new message:]\n\nFollow up question",
+			want: "Follow up question",
+		},
+		{
+			name: "Legacy Turkish desktop context prefix",
+			in:   "[Önceki masaüstü sohbetinden devam ediyorsun (\"My Chat\"). Son mesajların özeti:\n- Kullanıcı: selam\n---\nŞimdi kullanıcının yeni mesajı:]\n\nDevam sorusu",
+			want: "Devam sorusu",
+		},
+		{
+			name: "Normal message unchanged",
+			in:   "  Hello world  ",
+			want: "Hello world",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := stripDesktopContextPrefix(tc.in); got != tc.want {
+				t.Fatalf("stripDesktopContextPrefix() = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

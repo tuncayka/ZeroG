@@ -684,11 +684,11 @@ func buildAttachmentPromptPrefix(validAttachments []string) string {
 
 	var parts []string
 	if len(safeInspect) > 0 {
-		parts = append(parts, fmt.Sprintf("[Kullanıcı ekli dosya(lar) yükledi — incele: %s]", strings.Join(safeInspect, ", ")))
+		parts = append(parts, fmt.Sprintf("[User uploaded attached file(s) — inspect: %s]", strings.Join(safeInspect, ", ")))
 	}
 	if len(heavyFiles) > 0 {
 		parts = append(parts, fmt.Sprintf(
-			"[Kullanıcı büyük/medya dosya(lar) yükledi: %s — DİKKAT: 24 MB inline medya limitini aşmamak için bu dosyaları doğrudan read_file ile açma; inceleme gerekiyorsa ffprobe/ffmpeg veya terminal araçlarıyla işle ve çıktıyı yalnızca dosya yolu/link olarak paylaş]",
+			"[User uploaded large/media file(s): %s — NOTE: To avoid exceeding the 24 MB inline media limit, do not open these files directly with read_file; if inspection is needed, process them with ffprobe/ffmpeg or terminal tools and share the output only as a file path/link]",
 			strings.Join(heavyFiles, ", "),
 		))
 	}
@@ -699,11 +699,11 @@ func formatPushPreview(text string, isErr bool) string {
 	cleaned := strings.Join(strings.Fields(strings.TrimSpace(text)), " ")
 	if isErr {
 		if cleaned == "" {
-			return "Bir hata oluştu."
+			return "An error occurred."
 		}
-		cleaned = "Hata: " + cleaned
+		cleaned = "Error: " + cleaned
 	} else if cleaned == "" {
-		return "Yanıt hazır."
+		return "Response ready."
 	}
 	runes := []rune(cleaned)
 	if len(runes) > 140 {
@@ -765,8 +765,8 @@ func buildDesktopContextPrefix(desktopID string) string {
 	const maxContextBytes = 12 * 1024
 	const maxMsgRunes = 1200
 
-	header := fmt.Sprintf("[Önceki masaüstü sohbetinden devam ediyorsun (%q). Son mesajların özeti:\n", title)
-	footer := "\n---\nŞimdi kullanıcının yeni mesajı:]\n\n"
+	header := fmt.Sprintf("[Previous desktop conversation summary (%q). Recent messages:\n", title)
+	footer := "\n---\nUser's new message:]\n\n"
 
 	var lines []string
 	totalBytes := len(header) + len(footer)
@@ -782,16 +782,16 @@ func buildDesktopContextPrefix(desktopID string) string {
 				}
 			}
 			if len(names) > 0 {
-				content = "[Araçlar: " + strings.Join(names, ", ") + "]"
+				content = "[Tools: " + strings.Join(names, ", ") + "]"
 			}
 		}
 		if content == "" {
 			continue
 		}
 		content = truncateRunes(content, maxMsgRunes)
-		roleLabel := "Asistan"
+		roleLabel := "Assistant"
 		if m.Role == "user" {
-			roleLabel = "Kullanıcı"
+			roleLabel = "User"
 		}
 		entry := fmt.Sprintf("- %s: %s", roleLabel, content)
 		if totalBytes+len(entry)+1 > maxContextBytes {

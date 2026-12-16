@@ -16,15 +16,15 @@ TAILSCALE_URL="${ZEROG_TAILSCALE_URL:-https://<your-device>.<your-tailnet>.ts.ne
 
 usage() {
   cat <<EOF
-Kullanım: ./start_zerog.sh <komut>
+Usage: ./start_zerog.sh <command>
 
-Komutlar:
-  start   | --start     ZeroG sunucusunu arka planda başlatır
-  stop    | --stop      Çalışan ZeroG sunucusunu durdurur
-  restart | --restart   ZeroG sunucusunu yeniden başlatır
-  rebuild | --rebuild   Go binary'yi yeniden derler ve yeniden başlatır
-  status  | --status    Çalışma durumunu ve port bilgisini gösterir
-  logs    | --logs      Canlı log çıktısını izler ($LOG_FILE)
+Commands:
+  start   | --start     Start the ZeroG server in the background
+  stop    | --stop      Stop the running ZeroG server
+  restart | --restart   Restart the ZeroG server
+  rebuild | --rebuild   Rebuild the Go binary and restart
+  status  | --status    Show server status and port info
+  logs    | --logs      Tail live log output ($LOG_FILE)
 EOF
 }
 
@@ -49,7 +49,7 @@ get_pid() {
 do_stop() {
   local pid=""
   if pid="$(get_pid)"; then
-    echo "ZeroG durduruluyor (PID $pid)..."
+    echo "Stopping ZeroG (PID $pid)..."
     kill "$pid" 2>/dev/null || true
     for _ in $(seq 1 30); do
       if ! kill -0 "$pid" 2>/dev/null; then
@@ -58,28 +58,28 @@ do_stop() {
       sleep 0.1
     done
     if kill -0 "$pid" 2>/dev/null; then
-      echo "Zorla sonlandırılıyor (SIGKILL)..."
+      echo "Force terminating (SIGKILL)..."
       kill -9 "$pid" 2>/dev/null || true
     fi
     rm -f "$PID_FILE"
-    echo "ZeroG durduruldu."
+    echo "ZeroG stopped."
   else
     rm -f "$PID_FILE"
-    echo "ZeroG zaten çalışmıyor."
+    echo "ZeroG is not running."
   fi
 }
 
 do_start() {
   local pid=""
   if pid="$(get_pid)"; then
-    echo "ZeroG zaten çalışıyor (PID $pid)."
-    echo "  Yerel:     http://127.0.0.1:$PORT"
+    echo "ZeroG is already running (PID $pid)."
+    echo "  Local:     http://127.0.0.1:$PORT"
     echo "  Tailscale: $TAILSCALE_URL"
     return 0
   fi
 
   if [[ ! -x "$BIN" ]]; then
-    echo "Binary bulunamadı, Go ile derleniyor..."
+    echo "Binary not found, building with Go..."
     (cd "$DIR" && go build -o "$BIN" .)
   fi
 
@@ -90,14 +90,14 @@ do_start() {
 
   for _ in $(seq 1 20); do
     if lsof -tiTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
-      echo "ZeroG başlatıldı (PID $new_pid)."
-      echo "  Yerel:     http://127.0.0.1:$PORT"
+      echo "ZeroG started (PID $new_pid)."
+      echo "  Local:     http://127.0.0.1:$PORT"
       echo "  Tailscale: $TAILSCALE_URL"
       echo "  Log:       $LOG_FILE"
       return 0
     fi
     if ! kill -0 "$new_pid" 2>/dev/null; then
-      echo "HATA: ZeroG başlatılamadı. Son loglar:"
+      echo "ERROR: Failed to start ZeroG. Recent logs:"
       tail -n 10 "$LOG_FILE" 2>/dev/null || true
       rm -f "$PID_FILE"
       return 1
@@ -105,23 +105,23 @@ do_start() {
     sleep 0.1
   done
 
-  echo "ZeroG başlatıldı (PID $new_pid), port kontrolü için './start_zerog.sh status' kullan."
+  echo "ZeroG started (PID $new_pid), run './start_zerog.sh status' to check port status."
 }
 
 do_status() {
   local pid=""
   if pid="$(get_pid)"; then
-    echo "Durum:     ÇALIŞIYOR (PID $pid)"
-    echo "Yerel:     http://127.0.0.1:$PORT"
+    echo "Status:    RUNNING (PID $pid)"
+    echo "Local:     http://127.0.0.1:$PORT"
     echo "Tailscale: $TAILSCALE_URL"
     echo "Log:       $LOG_FILE"
   else
-    echo "Durum: DURDURULMUŞ (port $PORT boş)"
+    echo "Status: STOPPED (port $PORT is free)"
   fi
 }
 
 do_rebuild() {
-  echo "Go binary derleniyor..."
+  echo "Building Go binary..."
   (cd "$DIR" && go vet ./... && go build -o "$BIN" .)
   do_stop
   do_start
@@ -153,7 +153,7 @@ case "$cmd" in
     usage
     ;;
   *)
-    echo "Bilinmeyen komut: $cmd"
+    echo "Unknown command: $cmd"
     echo ""
     usage
     exit 1

@@ -93,14 +93,18 @@ func isValidConversationID(id string) bool {
 }
 
 func stripDesktopContextPrefix(s string) string {
-	const startMarker = "[Önceki masaüstü sohbetinden devam ediyorsun"
-	const endMarker = "Şimdi kullanıcının yeni mesajı:]"
 	trimmed := strings.TrimSpace(s)
-	if !strings.HasPrefix(trimmed, startMarker) {
-		return trimmed
+	markers := [][2]string{
+		{"[Previous desktop conversation summary", "User's new message:]"},
+		{"[Önceki masaüstü sohbetinden devam ediyorsun", "Şimdi kullanıcının yeni mesajı:]"},
 	}
-	if idx := strings.Index(trimmed, endMarker); idx >= 0 {
-		return strings.TrimSpace(trimmed[idx+len(endMarker):])
+	for _, m := range markers {
+		if strings.HasPrefix(trimmed, m[0]) {
+			if idx := strings.Index(trimmed, m[1]); idx >= 0 {
+				return strings.TrimSpace(trimmed[idx+len(m[1]):])
+			}
+			return trimmed
+		}
 	}
 	return trimmed
 }

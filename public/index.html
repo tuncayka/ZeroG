@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -21,13 +21,13 @@
     <div id="drawerBackdrop" class="backdrop" hidden aria-hidden="true"></div>
 
     <!-- Left Slide-Over Navigation Drawer -->
-    <aside id="drawer" class="drawer" aria-label="Sohbetler">
+    <aside id="drawer" class="drawer" aria-label="Conversations" data-i18n-aria="drawer.aria">
       <div class="drawer-header">
         <div class="brand">
           <img src="/icon.svg" alt="" class="brand-icon" width="26" height="26">
           <span class="brand-name">ZeroG</span>
         </div>
-        <button id="drawerCloseBtn" class="icon-btn" type="button" aria-label="Menüyü kapat">
+        <button id="drawerCloseBtn" class="icon-btn" type="button" aria-label="Close menu" data-i18n-aria="drawer.closeAria">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M18 6L6 18M6 6l12 12"/>
           </svg>
@@ -39,7 +39,7 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
             <path d="M12 5v14M5 12h14"/>
           </svg>
-          <span>Yeni Sohbet</span>
+          <span data-i18n="drawer.newChat">New Chat</span>
         </button>
 
         <div class="search-wrap">
@@ -51,13 +51,15 @@
             id="searchInput"
             class="search-input"
             type="search"
-            placeholder="Proje veya sohbet ara..."
+            placeholder="Search projects or chats..."
+            data-i18n-placeholder="drawer.searchPlaceholder"
             autocomplete="off"
             autocorrect="off"
             spellcheck="false"
-            aria-label="Proje veya sohbet ara"
+            aria-label="Search projects or chats"
+            data-i18n-aria="drawer.searchAria"
           >
-          <button id="searchClearBtn" class="search-clear" type="button" hidden aria-label="Aramayı temizle">
+          <button id="searchClearBtn" class="search-clear" type="button" hidden aria-label="Clear search" data-i18n-aria="drawer.searchClearAria">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
               <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
@@ -66,25 +68,25 @@
       </div>
 
       <div class="projects-section-bar">
-        <span class="projects-section-label">PROJELER</span>
-        <button id="newProjectBtn" class="new-project-btn" type="button" aria-label="Yeni proje oluştur">
+        <span class="projects-section-label" data-i18n="drawer.projectsLabel">PROJECTS</span>
+        <button id="newProjectBtn" class="new-project-btn" type="button" aria-label="Create new project" data-i18n-aria="drawer.newProjectAria">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
             <path d="M12 5v14M5 12h14"/>
           </svg>
-          <span>Yeni Proje</span>
+          <span data-i18n="drawer.newProject">New Project</span>
         </button>
       </div>
 
       <div id="conversationList" class="conversation-list" role="list">
-        <div class="list-placeholder">Projeler yükleniyor...</div>
+        <div class="list-placeholder" data-i18n="drawer.loadingProjects">Loading projects...</div>
       </div>
 
       <div class="drawer-footer">
         <div id="healthStatus" class="health-pill">
           <span class="status-dot"></span>
-          <span class="status-text">Bağlanıyor...</span>
+          <span class="status-text" data-i18n="drawer.connecting">Connecting...</span>
         </div>
-        <button id="refreshListBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Sohbetleri yenile" title="Yenile">
+        <button id="refreshListBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Refresh conversations" data-i18n-aria="drawer.refreshChatsAria" title="Refresh" data-i18n-title="common.refresh">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
             <path d="M21 3v6h-6"/>
@@ -97,7 +99,7 @@
     <div class="main-column">
       <!-- Top Bar -->
       <header class="topbar">
-        <button id="drawerToggleBtn" class="icon-btn" type="button" aria-label="Sohbet menüsünü aç">
+        <button id="drawerToggleBtn" class="icon-btn" type="button" aria-label="Open conversations menu" data-i18n-aria="drawer.openAria">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M4 7h16M4 12h16M4 17h11"/>
           </svg>
@@ -105,8 +107,8 @@
 
         <div class="topbar-title-group">
           <div class="topbar-title-row">
-            <h1 id="chatTitle" class="topbar-title">Yeni Sohbet</h1>
-            <button id="renameChatBtn" class="topbar-rename-btn" type="button" hidden aria-label="Sohbet başlığını değiştir" title="Başlığı değiştir">
+            <h1 id="chatTitle" class="topbar-title" data-i18n="topbar.newChat">New Chat</h1>
+            <button id="renameChatBtn" class="topbar-rename-btn" type="button" hidden aria-label="Rename conversation" data-i18n-aria="topbar.renameAria" title="Rename title" data-i18n-title="topbar.renameTitle">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 20h9"/>
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
@@ -115,15 +117,15 @@
           </div>
           <div class="topbar-subrow">
             <div id="chatWorkspaceBadge" class="workspace-badge" hidden></div>
-            <div id="liveIndicator" class="live-indicator" hidden aria-live="polite" title="Masaüstü oturumu canlı takip ediliyor">
+            <div id="liveIndicator" class="live-indicator" hidden aria-live="polite" title="Following desktop session live" data-i18n-title="topbar.liveTitle">
               <span class="live-dot"></span>
-              <span>Canlı</span>
+              <span data-i18n="topbar.live">Live</span>
             </div>
           </div>
         </div>
 
         <div class="topbar-actions">
-          <button id="desktopHandoffBtn" class="icon-btn topbar-handoff-btn" type="button" hidden aria-label="Masaüstüne Devret" title="Masaüstüne Devret (Cmd+V)">
+          <button id="desktopHandoffBtn" class="icon-btn topbar-handoff-btn" type="button" hidden aria-label="Hand off to Desktop" data-i18n-aria="topbar.handoffAria" title="Hand off to Desktop (Cmd+V)" data-i18n-title="topbar.handoffTitle">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <rect x="2.5" y="4" width="19" height="13" rx="2.5"/>
               <path d="M8 20h8M12 17v3"/>
@@ -131,7 +133,7 @@
             </svg>
           </button>
 
-          <button id="rightPanelBtn" class="icon-btn has-badge" type="button" aria-label="Proje Paneli" title="Proje Paneli (Dosyalar, Medya, Git, Terminal)" aria-expanded="false" aria-controls="rightPanel">
+          <button id="rightPanelBtn" class="icon-btn has-badge" type="button" aria-label="Project Panel" data-i18n-aria="topbar.projectPanelAria" title="Project Panel (Files, Media, Git, Terminal)" data-i18n-title="topbar.projectPanelTitle" aria-expanded="false" aria-controls="rightPanel">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4" width="18" height="16" rx="3"/>
               <path d="M15 4v16"/>
@@ -139,7 +141,7 @@
             <span id="rightPanelBadge" class="badge-count" hidden>0</span>
           </button>
 
-          <button id="settingsBtn" class="icon-btn" type="button" aria-label="Ayarlar" title="Ayarlar" aria-expanded="false" aria-controls="settingsPopover">
+          <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings" data-i18n-aria="topbar.settingsAria" title="Settings" data-i18n-title="topbar.settingsTitle" aria-expanded="false" aria-controls="settingsPopover">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"/>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51.92H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -149,10 +151,10 @@
       </header>
 
       <!-- Settings Popover -->
-      <div id="settingsPopover" class="popover" hidden role="dialog" aria-label="Sohbet ayarları">
+      <div id="settingsPopover" class="popover" hidden role="dialog" aria-label="Chat settings" data-i18n-aria="settings.aria">
         <div class="popover-header">
-          <span class="popover-title">Ayarlar</span>
-          <button id="settingsCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Ayarları kapat">
+          <span class="popover-title" data-i18n="settings.title">Settings</span>
+          <button id="settingsCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Close settings" data-i18n-aria="settings.closeAria">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
@@ -160,33 +162,43 @@
         </div>
         <div class="popover-body">
           <label class="field">
-            <span class="field-label">Model</span>
+            <span class="field-label" data-i18n="settings.model">Model</span>
             <select id="modelSelect" class="field-select">
-              <option value="">Yükleniyor...</option>
+              <option value="" data-i18n="common.loading">Loading...</option>
             </select>
           </label>
           <label class="field">
-            <span class="field-label">Proje (Yeni sohbetler için)</span>
+            <span class="field-label" data-i18n="settings.projectForNewChats">Project (for new chats)</span>
             <select id="workspaceSelect" class="field-select">
-              <option value="">Varsayılan dizin</option>
+              <option value="" data-i18n="settings.defaultDir">Default directory</option>
             </select>
           </label>
-          <p class="field-hint">Model ve proje seçimi cihazında saklanır.</p>
+          <p class="field-hint" data-i18n="settings.savedHint">Model and project preferences are saved on this device.</p>
+
+          <div class="popover-divider"></div>
+
+          <div class="push-toggle-row">
+            <span class="field-label" data-i18n="settings.language">Language</span>
+            <div id="langSelector" class="mode-pill-group" role="radiogroup" aria-label="Language" data-i18n-aria="settings.languageAria">
+              <button type="button" class="mode-pill" data-lang="en" role="radio" aria-checked="true">EN</button>
+              <button type="button" class="mode-pill" data-lang="tr" role="radio" aria-checked="false">TR</button>
+            </div>
+          </div>
 
           <div class="popover-divider"></div>
 
           <div class="push-settings-section">
             <div class="push-toggle-row">
               <div class="push-toggle-info">
-                <span class="field-label">Bildirimler (Push)</span>
-                <span id="pushStatusText" class="push-status-sub">Kapalı</span>
+                <span class="field-label" data-i18n="settings.pushTitle">Notifications (Push)</span>
+                <span id="pushStatusText" class="push-status-sub" data-i18n="push.off">Off</span>
               </div>
-              <button id="pushToggleBtn" class="switch-btn" type="button" role="switch" aria-checked="false" aria-label="Push bildirimlerini aç veya kapat">
+              <button id="pushToggleBtn" class="switch-btn" type="button" role="switch" aria-checked="false" aria-label="Toggle push notifications" data-i18n-aria="settings.pushToggleAria">
                 <span class="switch-thumb"></span>
               </button>
             </div>
-            <button id="pushTestBtn" class="push-test-btn" type="button" hidden>
-              Test Bildirimi
+            <button id="pushTestBtn" class="push-test-btn" type="button" hidden data-i18n="settings.pushTest">
+              Test Notification
             </button>
             <p id="pushHint" class="field-hint" hidden></p>
           </div>
@@ -194,7 +206,7 @@
           <div id="settingsHandoffWrap" class="handoff-settings-wrap" hidden>
             <div class="popover-divider"></div>
             <button id="settingsHandoffBtn" class="usage-open-btn handoff-open-btn" type="button">
-              <span>📋 Masaüstüne Devret</span>
+              <span data-i18n="settings.handoffBtn">📋 Hand off to Desktop</span>
               <span class="usage-open-arrow" aria-hidden="true">›</span>
             </button>
           </div>
@@ -202,7 +214,7 @@
           <div class="popover-divider"></div>
 
           <button id="usageOpenBtn" class="usage-open-btn" type="button">
-            <span>📊 Kullanım</span>
+            <span data-i18n="settings.usageBtn">📊 Usage</span>
             <span class="usage-open-arrow" aria-hidden="true">›</span>
           </button>
         </div>
@@ -216,12 +228,12 @@
             <img src="/icon.svg" alt="ZeroG" width="56" height="56">
           </div>
           <h2 class="empty-heading">ZeroG</h2>
-          <p class="empty-sub">Tailscale üzerinden Antigravity oturumlarına doğrudan eriş.</p>
+          <p class="empty-sub" data-i18n="empty.subtitle">Direct access to your Antigravity sessions over Tailscale.</p>
           <div id="activeConfigPills" class="config-pills"></div>
           <div class="quick-prompts">
-            <button class="prompt-chip" type="button" data-prompt="Mevcut projedeki son git değişikliklerini özetle.">Son git değişikliklerini özetle</button>
-            <button class="prompt-chip" type="button" data-prompt="Bu projenin klasör yapısını ve temel bileşenlerini kısaca açıkla.">Proje yapısını incele</button>
-            <button class="prompt-chip" type="button" data-prompt="Çalışan servisleri ve açık portları kontrol et.">Servis durumunu kontrol et</button>
+            <button class="prompt-chip" type="button" data-prompt="Summarize the recent git changes in the current project." data-i18n="empty.prompt1Label" data-i18n-prompt="empty.prompt1Text">Summarize recent git changes</button>
+            <button class="prompt-chip" type="button" data-prompt="Briefly explain the folder structure and key components of this project." data-i18n="empty.prompt2Label" data-i18n-prompt="empty.prompt2Text">Inspect project structure</button>
+            <button class="prompt-chip" type="button" data-prompt="Check running services and open ports." data-i18n="empty.prompt3Label" data-i18n-prompt="empty.prompt3Text">Check running services</button>
           </div>
         </section>
 
@@ -230,7 +242,7 @@
       </main>
 
       <!-- Scroll to Bottom Button -->
-      <button id="scrollBottomBtn" class="scroll-bottom-btn" type="button" hidden aria-label="En alta in">
+      <button id="scrollBottomBtn" class="scroll-bottom-btn" type="button" hidden aria-label="Scroll to bottom" data-i18n-aria="composer.scrollBottomAria">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 5v14M6 13l6 6 6-6"/>
         </svg>
@@ -240,38 +252,38 @@
       <footer class="composer-wrap">
         <div id="liveToolBanner" class="live-tool-banner" hidden>
           <span class="pulse-dot"></span>
-          <span id="liveToolText">Çalışıyor...</span>
+          <span id="liveToolText" data-i18n="composer.working">Working...</span>
         </div>
 
         <!-- Quick Slash Commands Menu -->
-        <div id="slashMenu" class="slash-menu" hidden role="menu" aria-label="Hızlı komutlar"></div>
+        <div id="slashMenu" class="slash-menu" hidden role="menu" aria-label="Quick commands" data-i18n-aria="composer.slashMenuAria"></div>
 
         <!-- Inline Model Picker Sheet -->
-        <div id="modelPickerMenu" class="model-picker-menu" hidden role="listbox" aria-label="Model seçici"></div>
+        <div id="modelPickerMenu" class="model-picker-menu" hidden role="listbox" aria-label="Model picker" data-i18n-aria="composer.modelPickerAria"></div>
 
         <!-- Queued Messages Bar (Antigravity Style) -->
-        <div id="queueBar" class="queue-bar" hidden aria-label="Kuyruktaki mesajlar"></div>
+        <div id="queueBar" class="queue-bar" hidden aria-label="Queued messages" data-i18n-aria="composer.queueBarAria"></div>
 
         <!-- Model, Effort & Mode Selector Pill Bar -->
         <div class="composer-toolbar">
-          <button id="activeModelChip" class="composer-model-chip" type="button" title="Aktif modeli değiştir" aria-label="Aktif modeli değiştir" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerMenu">
+          <button id="activeModelChip" class="composer-model-chip" type="button" title="Change active model" data-i18n-title="composer.activeModelTitle" aria-label="Change active model" data-i18n-aria="composer.activeModelTitle" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelPickerMenu">
             <span class="model-chip-dot" aria-hidden="true"></span>
-            <span id="activeModelChipLabel" class="model-chip-label">Model...</span>
+            <span id="activeModelChipLabel" class="model-chip-label" data-i18n="composer.modelLoading">Model...</span>
             <svg class="model-chip-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M6 9l6 6 6-6"/>
             </svg>
           </button>
 
-          <div id="effortSelector" class="mode-pill-group" role="radiogroup" aria-label="Düşünme çabası">
-            <span class="mode-pill-label">Effort</span>
+          <div id="effortSelector" class="mode-pill-group" role="radiogroup" aria-label="Thinking effort" data-i18n-aria="composer.effortAria">
+            <span class="mode-pill-label" data-i18n="composer.effortLabel">Effort</span>
             <button type="button" class="mode-pill" data-effort="low" role="radio" aria-checked="false">Low</button>
             <button type="button" class="mode-pill" data-effort="medium" role="radio" aria-checked="false">Med</button>
             <button type="button" class="mode-pill" data-effort="high" role="radio" aria-checked="false">High</button>
             <button type="button" class="mode-pill" data-effort="xhigh" role="radio" aria-checked="false">XHigh</button>
           </div>
 
-          <div id="modeSelector" class="mode-pill-group" role="radiogroup" aria-label="Çalışma modu">
-            <span class="mode-pill-label">Mod</span>
+          <div id="modeSelector" class="mode-pill-group" role="radiogroup" aria-label="Working mode" data-i18n-aria="composer.modeAria">
+            <span class="mode-pill-label" data-i18n="composer.modeLabel">Mode</span>
             <button type="button" class="mode-pill active" data-mode="" role="radio" aria-checked="true">Auto</button>
             <button type="button" class="mode-pill" data-mode="plan" role="radio" aria-checked="false">Plan</button>
             <button type="button" class="mode-pill" data-mode="accept-edits" role="radio" aria-checked="false">Accept Edits</button>
@@ -279,7 +291,7 @@
         </div>
 
         <!-- Uploaded Attachment Preview Chips -->
-        <div id="attachmentBar" class="attachment-bar" hidden aria-label="Ekli dosyalar"></div>
+        <div id="attachmentBar" class="attachment-bar" hidden aria-label="Attached files" data-i18n-aria="composer.attachmentsAria"></div>
 
         <form id="composerForm" class="composer" autocomplete="off">
           <input
@@ -290,28 +302,30 @@
             hidden
           >
           <div class="composer-left-actions">
-            <button id="attachBtn" class="composer-tool-btn" type="button" aria-label="Fotoğraf veya dosya ekle" title="Dosya / Fotoğraf Ekle">
+            <button id="attachBtn" class="composer-tool-btn" type="button" aria-label="Attach photo or file" data-i18n-aria="composer.attachAria" title="Attach File / Photo" data-i18n-title="composer.attachTitle">
               <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
               </svg>
             </button>
-            <button id="slashBtn" class="composer-tool-btn composer-slash-btn" type="button" aria-label="Hızlı komutlar" title="Hızlı Komutlar (/)" aria-expanded="false" aria-controls="slashMenu">/</button>
+            <button id="slashBtn" class="composer-tool-btn composer-slash-btn" type="button" aria-label="Quick commands" data-i18n-aria="composer.slashAria" title="Quick Commands (/)" data-i18n-title="composer.slashTitle" aria-expanded="false" aria-controls="slashMenu">/</button>
           </div>
           <textarea
             id="promptInput"
             class="composer-input"
             rows="1"
-            placeholder="Mesaj yaz..."
-            aria-label="Mesaj yaz"
+            placeholder="Write a message..."
+            data-i18n-placeholder="composer.inputPlaceholder"
+            aria-label="Write a message"
+            data-i18n-aria="composer.inputAria"
             enterkeyhint="send"
           ></textarea>
           <div class="composer-actions">
-            <button id="stopBtn" class="composer-btn stop-btn" type="button" hidden aria-label="Durdur" title="Durdur">
+            <button id="stopBtn" class="composer-btn stop-btn" type="button" hidden aria-label="Stop" data-i18n-aria="composer.stopAria" title="Stop" data-i18n-title="composer.stopTitle">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
                 <rect x="6" y="6" width="12" height="12" rx="2.5"/>
               </svg>
             </button>
-            <button id="sendBtn" class="composer-btn send-btn" type="submit" disabled aria-label="Gönder" title="Gönder">
+            <button id="sendBtn" class="composer-btn send-btn" type="submit" disabled aria-label="Send" data-i18n-aria="composer.sendAria" title="Send" data-i18n-title="composer.sendTitle">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 19V5M5 12l7-7 7 7"/>
               </svg>
@@ -323,52 +337,52 @@
 
     <!-- Antigravity Agent Manager 4-Tab Right Panel -->
     <div id="rightPanelBackdrop" class="backdrop" hidden aria-hidden="true"></div>
-    <aside id="rightPanel" class="right-panel" aria-label="Proje Paneli">
+    <aside id="rightPanel" class="right-panel" aria-label="Project Panel" data-i18n-aria="panel.aria">
       <div class="right-panel-header">
         <div class="right-panel-title-wrap">
-          <h2 class="right-panel-title">Proje Paneli</h2>
+          <h2 class="right-panel-title" data-i18n="panel.title">Project Panel</h2>
           <div class="right-panel-project-row">
-            <select id="rightPanelWorkspaceSelect" class="right-panel-project-select" aria-label="Proje seç">
-              <option value="">Proje seç...</option>
+            <select id="rightPanelWorkspaceSelect" class="right-panel-project-select" aria-label="Select project" data-i18n-aria="panel.selectProjectAria">
+              <option value="" data-i18n="panel.selectProjectPlaceholder">Select project...</option>
             </select>
           </div>
         </div>
-        <button id="rightPanelCloseBtn" class="icon-btn" type="button" aria-label="Paneli kapat">
+        <button id="rightPanelCloseBtn" class="icon-btn" type="button" aria-label="Close panel" data-i18n-aria="panel.closeAria">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M18 6L6 18M6 6l12 12"/>
           </svg>
         </button>
       </div>
 
-      <nav id="rightPanelTabs" class="panel-tabs" role="tablist" aria-label="Panel sekmeleri">
+      <nav id="rightPanelTabs" class="panel-tabs" role="tablist" aria-label="Panel tabs" data-i18n-aria="panel.tabsAria">
         <button type="button" class="panel-tab active" role="tab" id="tabBtnFiles" data-panel-tab="files" aria-selected="true" aria-controls="panelPaneFiles">
           <span class="panel-tab-icon" aria-hidden="true">📁</span>
-          <span class="panel-tab-label">Dosyalar</span>
+          <span class="panel-tab-label" data-i18n="panel.tabFiles">Files</span>
         </button>
         <button type="button" class="panel-tab" role="tab" id="tabBtnMedia" data-panel-tab="media" aria-selected="false" aria-controls="panelPaneMedia">
           <span class="panel-tab-icon" aria-hidden="true">🎬</span>
-          <span class="panel-tab-label">Medya</span>
+          <span class="panel-tab-label" data-i18n="panel.tabMedia">Media</span>
           <span id="tabMediaBadge" class="panel-tab-badge" hidden>0</span>
         </button>
         <button type="button" class="panel-tab" role="tab" id="tabBtnGit" data-panel-tab="git" aria-selected="false" aria-controls="panelPaneGit">
           <span class="panel-tab-icon" aria-hidden="true">🔀</span>
-          <span class="panel-tab-label">Git</span>
+          <span class="panel-tab-label" data-i18n="panel.tabGit">Git</span>
           <span id="tabGitBadge" class="panel-tab-badge badge-git" hidden>0</span>
         </button>
         <button type="button" class="panel-tab" role="tab" id="tabBtnTerminal" data-panel-tab="terminal" aria-selected="false" aria-controls="panelPaneTerminal">
           <span class="panel-tab-icon" aria-hidden="true">💻</span>
-          <span class="panel-tab-label">Terminal</span>
+          <span class="panel-tab-label" data-i18n="panel.tabTerminal">Terminal</span>
         </button>
       </nav>
 
-      <!-- Tab 1: Dosyalar -->
+      <!-- Tab 1: Files -->
       <section id="panelPaneFiles" class="panel-pane active" role="tabpanel" aria-labelledby="tabBtnFiles">
         <div class="panel-subbar">
-          <button id="filesUpBtn" class="panel-mini-btn" type="button" disabled aria-label="Üst klasöre çık" title="Üst klasör (..)">
+          <button id="filesUpBtn" class="panel-mini-btn" type="button" disabled aria-label="Go to parent folder" data-i18n-aria="files.upAria" title="Parent folder (..)" data-i18n-title="files.upTitle">
             <span>..</span>
           </button>
-          <div id="filesBreadcrumb" class="files-breadcrumb" aria-label="Klasör yolu"></div>
-          <button id="filesRefreshBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Dosyaları yenile" title="Yenile">
+          <div id="filesBreadcrumb" class="files-breadcrumb" aria-label="Folder path" data-i18n-aria="files.breadcrumbAria"></div>
+          <button id="filesRefreshBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Refresh files" data-i18n-aria="files.refreshAria" title="Refresh" data-i18n-title="common.refresh">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
               <path d="M21 3v6h-6"/>
@@ -376,15 +390,15 @@
           </button>
         </div>
         <div id="filesContent" class="panel-scroll-body">
-          <div class="empty-artifacts">Dosyaları görmek için bir proje seç.</div>
+          <div class="empty-artifacts" data-i18n="files.selectProject">Select a project to view files.</div>
         </div>
       </section>
 
-      <!-- Tab 2: Medya -->
+      <!-- Tab 2: Media -->
       <section id="panelPaneMedia" class="panel-pane" role="tabpanel" aria-labelledby="tabBtnMedia" hidden>
         <div class="panel-subbar">
-          <span id="mediaSummaryText" class="panel-subbar-text">Sohbet &amp; proje medyaları</span>
-          <button id="mediaRefreshBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Medyaları yenile" title="Yenile">
+          <span id="mediaSummaryText" class="panel-subbar-text" data-i18n="media.summaryDefault">Chat &amp; project media</span>
+          <button id="mediaRefreshBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Refresh media" data-i18n-aria="media.refreshAria" title="Refresh" data-i18n-title="common.refresh">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
               <path d="M21 3v6h-6"/>
@@ -394,21 +408,21 @@
         <div id="mediaContent" class="panel-scroll-body">
           <div id="chatArtifactsSection" class="media-section">
             <div class="media-section-header">
-              <h3 class="artifact-section-title">Sohbet Çıktıları</h3>
+              <h3 class="artifact-section-title" data-i18n="media.chatArtifactsTitle">Chat Outputs</h3>
               <span id="chatArtifactsCount" class="media-section-count">0</span>
             </div>
             <div id="artifactsContent" class="media-section-body">
-              <div class="empty-artifacts-sm">Bu sohbette henüz medya veya dosya yok.</div>
+              <div class="empty-artifacts-sm" data-i18n="media.chatArtifactsEmpty">No media or files in this chat yet.</div>
             </div>
           </div>
 
           <div id="projectMediaSection" class="media-section">
             <div class="media-section-header">
-              <h3 class="artifact-section-title">Proje Medyaları</h3>
+              <h3 class="artifact-section-title" data-i18n="media.projectMediaTitle">Project Media</h3>
               <span id="projectMediaCount" class="media-section-count">0</span>
             </div>
             <div id="projectMediaContent" class="media-section-body">
-              <div class="empty-artifacts-sm">Proje medyalarını görmek için bir proje seç.</div>
+              <div class="empty-artifacts-sm" data-i18n="media.projectMediaSelect">Select a project to view project media.</div>
             </div>
           </div>
         </div>
@@ -419,9 +433,9 @@
         <div class="panel-subbar">
           <div class="git-subbar-info">
             <span id="gitBranchBadge" class="git-branch-pill" hidden></span>
-            <span id="gitSubtitle" class="panel-subbar-text">Aktif proje durumu</span>
+            <span id="gitSubtitle" class="panel-subbar-text" data-i18n="git.subtitleDefault">Active project status</span>
           </div>
-          <button id="gitRefreshBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Git durumunu yenile" title="Yenile">
+          <button id="gitRefreshBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Refresh Git status" data-i18n-aria="git.refreshAria" title="Refresh" data-i18n-title="common.refresh">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
               <path d="M21 3v6h-6"/>
@@ -429,7 +443,7 @@
           </button>
         </div>
         <div id="gitContent" class="panel-scroll-body">
-          <div class="empty-artifacts">Git durumu yükleniyor...</div>
+          <div class="empty-artifacts" data-i18n="git.loading">Loading Git status...</div>
         </div>
       </section>
 
@@ -439,14 +453,14 @@
           <span id="terminalCwd" class="terminal-cwd" title="">~/projects/apps/...</span>
           <div class="terminal-subbar-right">
             <span id="terminalExitBadge" class="terminal-exit-badge" hidden></span>
-            <button id="terminalClearBtn" class="panel-mini-btn" type="button" title="Çıktıyı temizle">Temizle</button>
+            <button id="terminalClearBtn" class="panel-mini-btn" type="button" title="Clear output" data-i18n-title="terminal.clearTitle" data-i18n="common.clear">Clear</button>
           </div>
         </div>
 
-        <pre id="terminalOutput" class="terminal-output" aria-live="polite"><span class="term-muted">Komut çalıştırmak için aşağıya yaz veya hazır bir komut seç.</span></pre>
+        <pre id="terminalOutput" class="terminal-output" aria-live="polite"><span class="term-muted" data-i18n="terminal.placeholderOutput">Type a command below or pick a quick command.</span></pre>
 
         <div class="terminal-controls">
-          <div id="terminalQuickChips" class="terminal-chips" aria-label="Hızlı komutlar">
+          <div id="terminalQuickChips" class="terminal-chips" aria-label="Quick commands" data-i18n-aria="terminal.quickChipsAria">
             <button type="button" class="term-chip" data-term-cmd="git status">git status</button>
             <button type="button" class="term-chip" data-term-cmd="ls -la">ls -la</button>
             <button type="button" class="term-chip" data-term-cmd="git log -n 5 --oneline">git log -n 5</button>
@@ -458,33 +472,35 @@
               id="terminalInput"
               class="terminal-input"
               type="text"
-              placeholder="Komut yaz..."
+              placeholder="Type a command..."
+              data-i18n-placeholder="terminal.inputPlaceholder"
               autocomplete="off"
               autocorrect="off"
               autocapitalize="off"
               spellcheck="false"
-              aria-label="Terminal komutu"
+              aria-label="Terminal command"
+              data-i18n-aria="terminal.inputAria"
             >
-            <button id="terminalStopBtn" class="term-action-btn term-stop-btn" type="button" hidden>Durdur</button>
-            <button id="terminalRunBtn" class="term-action-btn term-run-btn" type="submit">Çalıştır</button>
+            <button id="terminalStopBtn" class="term-action-btn term-stop-btn" type="button" hidden data-i18n="common.stop">Stop</button>
+            <button id="terminalRunBtn" class="term-action-btn term-run-btn" type="submit" data-i18n="common.run">Run</button>
           </form>
         </div>
       </section>
     </aside>
 
     <!-- Video Preview Modal -->
-    <div id="videoModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Video oynatıcı">
+    <div id="videoModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Video player" data-i18n-aria="modal.videoAria">
       <div class="lightbox-topbar">
         <span id="videoModalTitle" class="lightbox-title"></span>
         <div class="lightbox-actions">
-          <a id="videoModalDownload" class="icon-btn" href="#" download data-media-download="true" aria-label="Videoyu indir veya kaydet" title="İndir / Kaydet">
+          <a id="videoModalDownload" class="icon-btn" href="#" download data-media-download="true" aria-label="Download or save video" data-i18n-aria="modal.videoDownloadAria" title="Download / Save" data-i18n-title="common.downloadOrSave">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
           </a>
-          <button id="videoModalCloseBtn" class="icon-btn" type="button" aria-label="Kapat">
+          <button id="videoModalCloseBtn" class="icon-btn" type="button" aria-label="Close" data-i18n-aria="common.close">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
@@ -497,18 +513,18 @@
     </div>
 
     <!-- Image Lightbox Modal -->
-    <div id="lightbox" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Görsel önizleme">
+    <div id="lightbox" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Image preview" data-i18n-aria="modal.lightboxAria">
       <div class="lightbox-topbar">
         <span id="lightboxTitle" class="lightbox-title"></span>
         <div class="lightbox-actions">
-          <a id="lightboxDownload" class="icon-btn" href="#" download data-media-download="true" aria-label="Görseli indir veya kaydet" title="İndir / Kaydet">
+          <a id="lightboxDownload" class="icon-btn" href="#" download data-media-download="true" aria-label="Download or save image" data-i18n-aria="modal.lightboxDownloadAria" title="Download / Save" data-i18n-title="common.downloadOrSave">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
           </a>
-          <button id="lightboxCloseBtn" class="icon-btn" type="button" aria-label="Kapat">
+          <button id="lightboxCloseBtn" class="icon-btn" type="button" aria-label="Close" data-i18n-aria="common.close">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
@@ -521,19 +537,19 @@
     </div>
 
     <!-- Document / Markdown Artifact Preview Modal -->
-    <div id="docModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Dosya önizleme">
+    <div id="docModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-label="File preview" data-i18n-aria="modal.docAria">
       <div class="doc-modal-card">
         <div class="doc-modal-header">
           <span id="docModalTitle" class="doc-modal-title"></span>
           <div class="doc-modal-actions">
-            <button id="docModalCopyBtn" class="code-copy-btn" type="button" hidden>Kopyala</button>
-            <a id="docModalOpen" class="icon-btn icon-btn-sm" href="#" target="_blank" rel="noopener noreferrer" aria-label="Yeni sekmede aç">
+            <button id="docModalCopyBtn" class="code-copy-btn" type="button" hidden data-i18n="common.copy">Copy</button>
+            <a id="docModalOpen" class="icon-btn icon-btn-sm" href="#" target="_blank" rel="noopener noreferrer" aria-label="Open in new tab" data-i18n-aria="common.openInNewTab">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <path d="M15 3h6v6M10 14L21 3"/>
               </svg>
             </a>
-            <button id="docModalCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Kapat">
+            <button id="docModalCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Close" data-i18n-aria="common.close">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <path d="M18 6L6 18M6 6l12 12"/>
               </svg>
@@ -548,8 +564,8 @@
     <div id="newProjectModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="newProjectModalTitle">
       <div class="project-modal-card">
         <div class="doc-modal-header">
-          <span id="newProjectModalTitle" class="doc-modal-title">Yeni Proje</span>
-          <button id="newProjectCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Kapat">
+          <span id="newProjectModalTitle" class="doc-modal-title" data-i18n="newProject.title">New Project</span>
+          <button id="newProjectCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Close" data-i18n-aria="common.close">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
@@ -557,12 +573,13 @@
         </div>
         <form id="newProjectForm" class="project-modal-body" novalidate>
           <label class="field" for="newProjectNameInput">
-            <span class="field-label">Proje klasör adı</span>
+            <span class="field-label" data-i18n="newProject.folderName">Project folder name</span>
             <input
               id="newProjectNameInput"
               class="field-input"
               type="text"
-              placeholder="yeni_proje_adi"
+              placeholder="new_project_name"
+              data-i18n-placeholder="newProject.placeholder"
               autocomplete="off"
               autocorrect="off"
               autocapitalize="off"
@@ -571,11 +588,11 @@
               required
             >
           </label>
-          <p id="newProjectPathPreview" class="project-path-preview">~/projects/apps/&lt;ad&gt;</p>
+          <p id="newProjectPathPreview" class="project-path-preview">~/projects/apps/&lt;name&gt;</p>
           <div id="newProjectError" class="form-error" hidden role="alert"></div>
           <div class="project-modal-actions">
-            <button id="newProjectCancelBtn" class="btn-secondary" type="button">İptal</button>
-            <button id="newProjectSubmitBtn" class="btn-primary" type="submit">Oluştur</button>
+            <button id="newProjectCancelBtn" class="btn-secondary" type="button" data-i18n="common.cancel">Cancel</button>
+            <button id="newProjectSubmitBtn" class="btn-primary" type="submit" data-i18n="common.create">Create</button>
           </div>
         </form>
       </div>
@@ -585,15 +602,15 @@
     <div id="usageModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="usageModalTitle">
       <div class="usage-modal-card">
         <div class="doc-modal-header">
-          <span id="usageModalTitle" class="doc-modal-title">📊 Token Kullanımı</span>
+          <span id="usageModalTitle" class="doc-modal-title" data-i18n="usage.title">📊 Token Usage</span>
           <div class="doc-modal-actions">
-            <button id="usageRefreshBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Yenile" title="Yenile">
+            <button id="usageRefreshBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Refresh" data-i18n-aria="common.refresh" title="Refresh" data-i18n-title="common.refresh">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
                 <path d="M21 3v6h-6"/>
               </svg>
             </button>
-            <button id="usageCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Kapat">
+            <button id="usageCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Close" data-i18n-aria="common.close">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <path d="M18 6L6 18M6 6l12 12"/>
               </svg>
@@ -601,7 +618,7 @@
           </div>
         </div>
         <div id="usageModalBody" class="usage-modal-body">
-          <div class="usage-loading">Kullanım verileri yükleniyor...</div>
+          <div class="usage-loading" data-i18n="usage.loading">Loading usage data...</div>
         </div>
       </div>
     </div>
@@ -610,8 +627,8 @@
     <div id="handoffModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="handoffModalTitle">
       <div class="handoff-modal-card">
         <div class="doc-modal-header">
-          <span id="handoffModalTitle" class="doc-modal-title">📋 Masaüstüne Devret</span>
-          <button id="handoffCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Kapat">
+          <span id="handoffModalTitle" class="doc-modal-title" data-i18n="handoff.title">📋 Hand off to Desktop</span>
+          <button id="handoffCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Close" data-i18n-aria="common.close">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
@@ -619,20 +636,21 @@
         </div>
         <div class="handoff-modal-body">
           <div class="handoff-status-row">
-            <span id="handoffStatusBadge" class="handoff-status-badge">Mac'te Cmd+V ile yapıştır</span>
-            <span id="handoffCharCount" class="handoff-char-count">0 karakter</span>
+            <span id="handoffStatusBadge" class="handoff-status-badge" data-i18n="handoff.badgeDefault">Paste with Cmd+V on Mac</span>
+            <span id="handoffCharCount" class="handoff-char-count">0 chars</span>
           </div>
-          <p class="handoff-hint">Apple Evrensel Pano ile iPhone'dan Mac'e aktarılır. Antigravity Masaüstü'nde yeni sohbete <strong>Cmd+V</strong> ile yapıştırabilirsin.</p>
+          <p class="handoff-hint" data-i18n-html="handoff.hintHtml">Transfers from iPhone to Mac via Apple Universal Clipboard. Paste into a new Antigravity Desktop chat with <strong>Cmd+V</strong>.</p>
           <textarea
             id="handoffTextarea"
             class="handoff-textarea"
             rows="10"
             spellcheck="false"
-            aria-label="Masaüstü devir metni"
+            aria-label="Desktop handoff text"
+            data-i18n-aria="handoff.textareaAria"
           ></textarea>
           <div class="handoff-modal-actions">
-            <button id="handoffDoneBtn" class="btn-secondary" type="button">Kapat</button>
-            <button id="handoffCopyBtn" class="btn-primary handoff-copy-btn" type="button">📋 Tekrar Kopyala</button>
+            <button id="handoffDoneBtn" class="btn-secondary" type="button" data-i18n="common.close">Close</button>
+            <button id="handoffCopyBtn" class="btn-primary handoff-copy-btn" type="button" data-i18n="handoff.copyAgain">📋 Copy Again</button>
           </div>
         </div>
       </div>
@@ -642,8 +660,8 @@
     <div id="renameChatModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="renameChatModalTitle">
       <div class="handoff-modal-card rename-modal-card">
         <div class="doc-modal-header">
-          <span id="renameChatModalTitle" class="doc-modal-title">✏️ Sohbet Başlığını Değiştir</span>
-          <button id="renameChatCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Kapat">
+          <span id="renameChatModalTitle" class="doc-modal-title" data-i18n="rename.title">✏️ Rename Conversation</span>
+          <button id="renameChatCloseBtn" class="icon-btn icon-btn-sm" type="button" aria-label="Close" data-i18n-aria="common.close">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
@@ -655,14 +673,16 @@
             class="rename-chat-input"
             type="text"
             maxlength="140"
-            placeholder="Sohbet başlığı..."
-            aria-label="Yeni sohbet başlığı"
+            placeholder="Conversation title..."
+            data-i18n-placeholder="rename.placeholder"
+            aria-label="New conversation title"
+            data-i18n-aria="rename.inputAria"
           >
-          <p class="handoff-hint">Boş bırakıp kaydedersen orijinal Antigravity başlığına döner.</p>
+          <p class="handoff-hint" data-i18n="rename.hint">Leave empty and save to restore the original Antigravity title.</p>
           <div id="renameChatError" class="rename-chat-error" hidden></div>
           <div class="handoff-modal-actions">
-            <button id="renameChatCancelBtn" class="btn-secondary" type="button">İptal</button>
-            <button id="renameChatSubmitBtn" class="btn-primary" type="submit">Kaydet</button>
+            <button id="renameChatCancelBtn" class="btn-secondary" type="button" data-i18n="common.cancel">Cancel</button>
+            <button id="renameChatSubmitBtn" class="btn-primary" type="submit" data-i18n="common.save">Save</button>
           </div>
         </form>
       </div>
@@ -672,6 +692,7 @@
     <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
   </div>
 
+  <script src="/i18n.js"></script>
   <script type="module" src="/app.js?v=20261204-1"></script>
 </body>
 </html>

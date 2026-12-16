@@ -1,3 +1,15 @@
+const i18n = window.ZeroGi18n || {
+  t: (key) => key,
+  getLang: () => 'en',
+  setLang: () => 'en',
+  getLocale: () => 'en-US',
+  applyDomTranslations: () => {},
+};
+const t = (key, vars) => i18n.t(key, vars);
+const getLang = () => i18n.getLang();
+const setLang = (lang) => i18n.setLang(lang);
+const getLocale = () => i18n.getLocale();
+
 const STORAGE_KEYS = {
   model: 'agy_mobile_model',
   workspace: 'agy_mobile_workspace',
@@ -21,13 +33,13 @@ const VALID_PANEL_TABS = new Set(['files', 'media', 'git', 'terminal']);
 const DEFAULT_TERMINAL_CHIPS = ['git status', 'ls -la', 'git log -n 5 --oneline', 'pwd'];
 
 const SLASH_COMMANDS = [
-  { cmd: '/plan', desc: 'Önce adım adım plan çıkar' },
-  { cmd: '/swarm', desc: 'Paralel ajan ekibiyle çöz' },
-  { cmd: '/grill-me', desc: 'Soru-cevapla tasarımı netleştir' },
-  { cmd: '/compact', desc: 'Sohbet bağlamını özetle' },
-  { cmd: '/goal', desc: 'Uzun soluklu hedef odaklı çalıştır' },
-  { cmd: '/boost', desc: 'Derin analiz ve çoklu doğrulama' },
-  { cmd: '/learn', desc: 'Bu çözümü kalıcı kural olarak öğren' },
+  { cmd: '/plan', descKey: 'slash.plan' },
+  { cmd: '/swarm', descKey: 'slash.swarm' },
+  { cmd: '/grill-me', descKey: 'slash.grillMe' },
+  { cmd: '/compact', descKey: 'slash.compact' },
+  { cmd: '/goal', descKey: 'slash.goal' },
+  { cmd: '/boost', descKey: 'slash.boost' },
+  { cmd: '/learn', descKey: 'slash.learn' },
 ];
 
 function loadSavedMode() {
@@ -249,6 +261,7 @@ const el = {
   settingsCloseBtn: document.getElementById('settingsCloseBtn'),
   modelSelect: document.getElementById('modelSelect'),
   workspaceSelect: document.getElementById('workspaceSelect'),
+  langSelector: document.getElementById('langSelector'),
   pushToggleBtn: document.getElementById('pushToggleBtn'),
   pushStatusText: document.getElementById('pushStatusText'),
   pushTestBtn: document.getElementById('pushTestBtn'),
@@ -530,16 +543,16 @@ function formatRelativeTime(value) {
     ms = parsed;
   }
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 45) return 'Az önce';
+  if (diffSec < 45) return t('time.justNow');
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} dk`;
+  if (diffMin < 60) return t('time.minAgo', { n: diffMin });
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr} sa`;
+  if (diffHr < 24) return t('time.hrAgo', { n: diffHr });
   const diffDay = Math.floor(diffHr / 24);
-  if (diffDay === 1) return 'Dün';
-  if (diffDay < 7) return `${diffDay} gün`;
+  if (diffDay === 1) return t('time.yesterday');
+  if (diffDay < 7) return t('time.dayAgo', { n: diffDay });
   const d = new Date(ms);
-  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+  return d.toLocaleDateString(getLocale(), { day: 'numeric', month: 'short' });
 }
 
 function showToast(message, durationMs = 2400) {
@@ -723,7 +736,7 @@ function renderInlineMarkdown(escapedLine) {
       const localPath = extractLocalAllowedPath(decodedUrl);
       if (localPath) {
         const mediaUrl = `/api/media?path=${encodeURIComponent(localPath)}`;
-        const name = basename(localPath) || 'Görsel';
+        const name = basename(localPath) || t('common.image');
         const kind = classifyLocalMediaKind(localPath);
         const safeMediaUrl = escapeHtml(mediaUrl);
         const safeTitle = escapeHtml(name);
@@ -748,7 +761,7 @@ function renderInlineMarkdown(escapedLine) {
         const mediaPath = extractPathFromApiMediaUrl(safeUrl);
         const titleText =
           (mediaPath ? basename(mediaPath) : decodeHtmlEntities(alt) || basename(safeUrl)) ||
-          'Görsel';
+          t('common.image');
         const safeHref = escapeHtml(safeUrl);
         const safeTitle = escapeHtml(titleText);
         if (mediaPath && classifyLocalMediaKind(mediaPath) === 'video') {
@@ -781,7 +794,7 @@ function renderInlineMarkdown(escapedLine) {
           return rawLabel.trim();
         }
         const mediaUrl = `/api/media?path=${encodeURIComponent(localPath)}`;
-        const name = basename(localPath) || 'Dosya';
+        const name = basename(localPath) || t('common.file');
         const safeMediaUrl = escapeHtml(mediaUrl);
         const safeTitle = escapeHtml(name);
         if (kind === 'image' || kind === 'video') {
@@ -851,12 +864,12 @@ function renderMarkdown(raw, { liveStream = false } = {}) {
       storeId = String(codeBlockStore.length);
       codeBlockStore.push(cleanCode);
     }
-    const label = escapeHtml(lang || 'kod');
+    const label = escapeHtml(lang || t('common.code'));
     const html =
       `<div class="code-block">` +
         `<div class="code-header">` +
           `<span class="code-lang">${label}</span>` +
-          `<button type="button" class="code-copy-btn" data-copy-id="${storeId}">Kopyala</button>` +
+          `<button type="button" class="code-copy-btn" data-copy-id="${storeId}">${escapeHtml(t('common.copy'))}</button>` +
         `</div>` +
         `<pre><code>${escapeHtml(cleanCode)}</code></pre>` +
       `</div>`;
@@ -995,7 +1008,7 @@ async function fetchJson(url, options = {}) {
     ...options,
   });
   if (!res.ok) {
-    let errMsg = `Sunucu hatası (${res.status})`;
+    let errMsg = t('common.serverError', { status: res.status });
     try {
       const body = await res.json();
       if (body?.error || body?.message) errMsg = body.error || body.message;
@@ -1016,12 +1029,12 @@ async function checkHealth() {
     el.healthStatus.classList.remove('offline');
     el.healthStatus.classList.add('online');
     const textEl = el.healthStatus.querySelector('.status-text');
-    textEl.textContent = data.agyAvailable ? 'ZeroG bağlı' : 'Sunucu bağlı (CLI yok)';
+    textEl.textContent = data.agyAvailable ? t('health.connected') : t('health.noCli');
   } catch {
     el.healthStatus.classList.remove('online');
     el.healthStatus.classList.add('offline');
     const textEl = el.healthStatus.querySelector('.status-text');
-    textEl.textContent = 'Bağlantı yok';
+    textEl.textContent = t('health.offline');
   }
 }
 
@@ -1108,7 +1121,7 @@ async function loadConversations(query = state.searchQuery) {
     state.conversationsLoaded = true;
     renderConversationList();
   } catch (err) {
-    el.conversationList.innerHTML = `<div class="list-placeholder">Sohbetler alınamadı: ${escapeHtml(err.message)}</div>`;
+    el.conversationList.innerHTML = `<div class="list-placeholder">${escapeHtml(t('drawer.chatsLoadFailed', { message: err.message }))}</div>`;
   }
 }
 
@@ -1139,7 +1152,7 @@ async function openConversation(id, { closeDrawerOnMobile = true } = {}) {
 
   el.emptyState.hidden = true;
   el.messageList.hidden = false;
-  el.messageList.innerHTML = '<div class="list-placeholder">Sohbet yükleniyor...</div>';
+  el.messageList.innerHTML = `<div class="list-placeholder">${escapeHtml(t('chat.loading'))}</div>`;
 
   try {
     const conv = await fetchJson(
@@ -1178,7 +1191,7 @@ async function openConversation(id, { closeDrawerOnMobile = true } = {}) {
       startConversationWatch(id);
     }
   } catch (err) {
-    el.messageList.innerHTML = `<div class="error-banner">Sohbet yüklenemedi: ${escapeHtml(err.message)}</div>`;
+    el.messageList.innerHTML = `<div class="error-banner">${escapeHtml(t('chat.loadFailed', { message: err.message }))}</div>`;
   }
 }
 
@@ -1190,7 +1203,7 @@ async function loadOlderMessages() {
   state.isLoadingOlder = true;
   if (btn) {
     btn.disabled = true;
-    btn.textContent = 'Yükleniyor...';
+    btn.textContent = t('common.loading');
   }
 
   try {
@@ -1246,13 +1259,13 @@ async function loadOlderMessages() {
       renderArtifactsSheet(state.activeConversation);
     }
   } catch (err) {
-    showToast(`Eski mesajlar alınamadı: ${err.message}`);
+    showToast(t('chat.loadOlderFailed', { message: err.message }));
   } finally {
     state.isLoadingOlder = false;
     const currentBtn = el.messageList.querySelector('.load-older-btn');
     if (currentBtn && state.hasMoreMessages) {
       currentBtn.disabled = false;
-      currentBtn.textContent = '↑ Daha eski mesajları yükle';
+      currentBtn.textContent = t('chat.loadOlder');
     }
   }
 }
@@ -1265,7 +1278,7 @@ function renderModelSelect() {
   if (state.models.length === 0) {
     const opt = document.createElement('option');
     opt.value = current || '';
-    opt.textContent = current || (state.modelsLoaded ? 'Model bulunamadı' : 'Yükleniyor...');
+    opt.textContent = current || (state.modelsLoaded ? t('settings.modelNotFound') : t('common.loading'));
     opt.selected = true;
     el.modelSelect.appendChild(opt);
     renderActiveModelChip();
@@ -1294,7 +1307,7 @@ function renderModelSelect() {
 
 function renderWorkspaceSelect() {
   const current = normalizeWorkspacePath(state.selectedWorkspace);
-  el.workspaceSelect.innerHTML = '<option value="">Varsayılan dizin</option>';
+  el.workspaceSelect.innerHTML = `<option value="">${escapeHtml(t('settings.defaultDir'))}</option>`;
   for (const w of state.workspaces) {
     const normPath = normalizeWorkspacePath(w.path);
     const opt = document.createElement('option');
@@ -1313,7 +1326,7 @@ function renderRightPanelWorkspaceSelect() {
   if (state.workspaces.length === 0) {
     const emptyOpt = document.createElement('option');
     emptyOpt.value = '';
-    emptyOpt.textContent = 'Proje bulunamadı';
+    emptyOpt.textContent = t('panel.noProjectFound');
     el.rightPanelWorkspaceSelect.appendChild(emptyOpt);
     return;
   }
@@ -1338,7 +1351,7 @@ function renderRightPanelWorkspaceSelect() {
   } else if (!activeWs) {
     const placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = 'Proje seç...';
+    placeholder.textContent = t('panel.selectProjectPlaceholder');
     placeholder.selected = true;
     el.rightPanelWorkspaceSelect.prepend(placeholder);
   }
@@ -1350,18 +1363,18 @@ function renderActiveConfigPills() {
   const ws = state.workspaces.find((w) => normalizeWorkspacePath(w.path) === normSelected);
   if (ws || normSelected) {
     const wsLabel = ws ? ws.name || basename(ws.path) : basename(normSelected);
-    pills.push(`<span class="config-pill">Proje: <strong>${escapeHtml(wsLabel)}</strong></span>`);
+    pills.push(`<span class="config-pill">${escapeHtml(t('empty.configProject'))}: <strong>${escapeHtml(wsLabel)}</strong></span>`);
   }
   if (state.selectedModel) {
     const baseName = getCleanBaseModelName(state.selectedModel);
-    pills.push(`<span class="config-pill">Model: <strong>${escapeHtml(baseName)}</strong></span>`);
+    pills.push(`<span class="config-pill">${escapeHtml(t('empty.configModel'))}: <strong>${escapeHtml(baseName)}</strong></span>`);
   }
   if (state.selectedEffort) {
-    pills.push(`<span class="config-pill">Effort: <strong>${escapeHtml(formatEffortLabel(state.selectedEffort))}</strong></span>`);
+    pills.push(`<span class="config-pill">${escapeHtml(t('empty.configEffort'))}: <strong>${escapeHtml(formatEffortLabel(state.selectedEffort))}</strong></span>`);
   }
   if (state.selectedMode) {
     const modeLabel = state.selectedMode === 'plan' ? 'Plan' : 'Accept Edits';
-    pills.push(`<span class="config-pill">Mod: <strong>${escapeHtml(modeLabel)}</strong></span>`);
+    pills.push(`<span class="config-pill">${escapeHtml(t('empty.configMode'))}: <strong>${escapeHtml(modeLabel)}</strong></span>`);
   }
   el.activeConfigPills.innerHTML = pills.join('');
   renderActiveModelChip();
@@ -1409,7 +1422,7 @@ function buildProjectGroups() {
     if (b.maxLastModified !== a.maxLastModified) {
       return b.maxLastModified - a.maxLastModified;
     }
-    return a.name.localeCompare(b.name, 'tr');
+    return a.name.localeCompare(b.name, getLang());
   });
 
   return groups;
@@ -1446,8 +1459,9 @@ function createProjectGroupElement(group, { isCollapsed, hasActive }) {
   newBtn.className = 'project-new-btn';
   newBtn.dataset.projectPath = group.path || '';
   newBtn.dataset.projectName = group.name;
-  newBtn.setAttribute('aria-label', `${group.name} projesinde yeni sohbet`);
-  newBtn.title = `${group.name} projesinde yeni sohbet`;
+  const newChatLabel = t('drawer.newChatInProject', { name: group.name });
+  newBtn.setAttribute('aria-label', newChatLabel);
+  newBtn.title = newChatLabel;
   newBtn.innerHTML =
     `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">` +
       `<path d="M12 5v14M5 12h14"/>` +
@@ -1463,7 +1477,7 @@ function createProjectGroupElement(group, { isCollapsed, hasActive }) {
   if (isEmpty) {
     const emptyHint = document.createElement('div');
     emptyHint.className = 'project-empty-hint';
-    emptyHint.textContent = 'Henüz sohbet yok';
+    emptyHint.textContent = t('drawer.noChatsYet');
     listWrap.appendChild(emptyHint);
   } else {
     for (const c of group.conversations) {
@@ -1472,7 +1486,7 @@ function createProjectGroupElement(group, { isCollapsed, hasActive }) {
       btn.className = `conv-item${c.id === state.activeConversationId ? ' active' : ''}`;
       btn.dataset.convId = c.id;
 
-      const titleText = (c.title || c.preview || 'Adsız sohbet').trim();
+      const titleText = (c.title || c.preview || t('drawer.untitledChat')).trim();
       const relTime = formatRelativeTime(c.lastModified);
 
       btn.innerHTML =
@@ -1490,7 +1504,7 @@ function createProjectGroupElement(group, { isCollapsed, hasActive }) {
 
 function renderConversationList() {
   if (!state.workspacesLoaded && !state.conversationsLoaded) {
-    el.conversationList.innerHTML = '<div class="list-placeholder">Projeler yükleniyor...</div>';
+    el.conversationList.innerHTML = `<div class="list-placeholder">${escapeHtml(t('drawer.loadingProjects'))}</div>`;
     return;
   }
 
@@ -1499,8 +1513,8 @@ function renderConversationList() {
 
   if (groups.length === 0) {
     el.conversationList.innerHTML = isSearching
-      ? '<div class="list-placeholder">Aramanla eşleşen proje veya sohbet bulunamadı.</div>'
-      : '<div class="list-placeholder">Henüz proje bulunamadı. Yeni Proje ile oluşturabilirsin.</div>';
+      ? `<div class="list-placeholder">${escapeHtml(t('drawer.noProjectsSearch'))}</div>`
+      : `<div class="list-placeholder">${escapeHtml(t('drawer.noProjectsEmpty'))}</div>`;
     return;
   }
 
@@ -1530,7 +1544,7 @@ function renderConversationList() {
 
 function updateTopbarForConversation(conv) {
   if (!conv) {
-    el.chatTitle.textContent = 'Yeni Sohbet';
+    el.chatTitle.textContent = t('topbar.newChat');
     if (el.renameChatBtn) el.renameChatBtn.hidden = true;
     const wsName = state.selectedWorkspace ? basename(state.selectedWorkspace) : '';
     if (wsName) {
@@ -1544,7 +1558,7 @@ function updateTopbarForConversation(conv) {
     return;
   }
 
-  el.chatTitle.textContent = conv.title || 'Sohbet';
+  el.chatTitle.textContent = conv.title || t('topbar.chat');
   if (el.renameChatBtn) el.renameChatBtn.hidden = !state.activeConversationId;
   const wsName = conv.project || formatWorkspaceName(conv.workspaces);
   if (wsName) {
@@ -1563,7 +1577,7 @@ function openRenameChatModal() {
     (state.activeConversation && state.activeConversation.title) ||
     el.chatTitle.textContent ||
     '';
-  el.renameChatInput.value = currentTitle === 'Yeni Sohbet' ? '' : currentTitle;
+  el.renameChatInput.value = currentTitle === t('topbar.newChat') ? '' : currentTitle;
   if (el.renameChatError) {
     el.renameChatError.hidden = true;
     el.renameChatError.textContent = '';
@@ -1598,7 +1612,7 @@ async function submitRenameChat(e) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title: nextTitle }),
     });
-    const resolvedTitle = (data && typeof data.title === 'string' && data.title.trim()) || nextTitle || 'Sohbet';
+    const resolvedTitle = (data && typeof data.title === 'string' && data.title.trim()) || nextTitle || t('topbar.chat');
     if (state.activeConversation && state.activeConversation.id === convId) {
       state.activeConversation.title = resolvedTitle;
     }
@@ -1610,10 +1624,10 @@ async function submitRenameChat(e) {
     }
     renderConversationList();
     closeRenameChatModal();
-    showToast(data?.custom ? 'Sohbet başlığı güncellendi' : 'Orijinal başlığa dönüldü');
+    showToast(data?.custom ? t('rename.updatedToast') : t('rename.resetToast'));
   } catch (err) {
     if (el.renameChatError) {
-      el.renameChatError.textContent = err.message || 'Başlık güncellenemedi';
+      el.renameChatError.textContent = err.message || t('rename.failed');
       el.renameChatError.hidden = false;
     }
   } finally {
@@ -1693,7 +1707,7 @@ function createMediaGridHtml(mediaItems) {
       const rawSafeUrl = sanitizeUrl(m.url);
       const url = escapeHtml(rawSafeUrl);
       const mediaPath = extractPathFromApiMediaUrl(rawSafeUrl) || m.localPath || m.name || '';
-      const name = escapeHtml(m.name || basename(mediaPath || m.url) || 'Medya');
+      const name = escapeHtml(m.name || basename(mediaPath || m.url) || t('common.mediaCap'));
       const mime = String(m.mimeType || '').toLowerCase();
       const inferredKind = classifyLocalMediaKind(mediaPath);
       if (mime.startsWith('video/') || m.kind === 'video' || (!mime && inferredKind === 'video')) {
@@ -1704,8 +1718,8 @@ function createMediaGridHtml(mediaItems) {
             `<div class="media-card-footer">` +
               `<div class="media-caption" title="${name}">${name}${escapeHtml(sizeLabel)}</div>` +
               `<div class="media-card-actions">` +
-                `<button type="button" class="media-action-btn" data-video-src="${url}" data-video-title="${name}">Büyüt</button>` +
-                `<a class="media-download-link" href="${url}" download="${name}" data-media-download="true" data-download-name="${name}">İndir</a>` +
+                `<button type="button" class="media-action-btn" data-video-src="${url}" data-video-title="${name}">${escapeHtml(t('common.expand'))}</button>` +
+                `<a class="media-download-link" href="${url}" download="${name}" data-media-download="true" data-download-name="${name}">${escapeHtml(t('common.download'))}</a>` +
               `</div>` +
             `</div>` +
           `</div>`
@@ -1732,14 +1746,14 @@ function createMediaGridHtml(mediaItems) {
         return (
           `<a class="artifact-file-item" href="${url}" data-local-kind="doc" data-media-url="${url}"${localPathAttr} data-media-title="${name}">` +
             `<span class="artifact-file-info"><span class="artifact-file-name">${name}</span></span>` +
-            `<span class="artifact-kind-tag">Önizle</span>` +
+            `<span class="artifact-kind-tag">${escapeHtml(t('common.preview'))}</span>` +
           `</a>`
         );
       }
       return (
         `<a class="artifact-file-item" href="${url}" target="_blank" rel="noopener noreferrer">` +
           `<span class="artifact-file-info"><span class="artifact-file-name">${name}</span></span>` +
-          `<span class="artifact-kind-tag">Aç</span>` +
+          `<span class="artifact-kind-tag">${escapeHtml(t('common.open'))}</span>` +
         `</a>`
       );
     })
@@ -1753,15 +1767,15 @@ function createThinkingAccordionHtml(thinking, toolCalls) {
   if (!hasThinking && tools.length === 0) return '';
 
   const parts = [];
-  if (hasThinking) parts.push('Düşünce');
-  if (tools.length > 0) parts.push(`${tools.length} araç`);
+  if (hasThinking) parts.push(t('chat.thinking'));
+  if (tools.length > 0) parts.push(t('chat.toolCount', { count: tools.length }));
   const summaryLabel = parts.join(' • ');
 
   const toolPillsHtml = tools.length
     ? `<div class="tool-pills">${tools
-        .map((t) => {
-          const name = typeof t === 'string' ? t : t.name || 'araç';
-          const args = typeof t === 'object' && t.argsSummary ? ` ${t.argsSummary}` : '';
+        .map((tItem) => {
+          const name = typeof tItem === 'string' ? tItem : tItem.name || t('chat.toolSingle');
+          const args = typeof tItem === 'object' && tItem.argsSummary ? ` ${tItem.argsSummary}` : '';
           return `<span class="tool-pill" title="${escapeHtml(name + args)}">${escapeHtml(name)}${args ? `: ${escapeHtml(args)}` : ''}</span>`;
         })
         .join('')}</div>`
@@ -1776,7 +1790,7 @@ function createThinkingAccordionHtml(thinking, toolCalls) {
       `<summary class="thinking-summary">` +
         `<span class="thinking-summary-left">` +
           `<svg class="thinking-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>` +
-          `<span>Düşünce / Araçlar</span>` +
+          `<span>${escapeHtml(t('chat.thinkingTools'))}</span>` +
         `</span>` +
         `<span>${escapeHtml(summaryLabel)}</span>` +
       `</summary>` +
@@ -1827,20 +1841,20 @@ function renderMessageFooter(wrapper, { createdAt = '', role = 'assistant', rawT
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'msg-action-btn';
-    copyBtn.title = 'Mesajı kopyala';
-    copyBtn.setAttribute('aria-label', 'Mesajı kopyala');
-    copyBtn.innerHTML = `${MSG_COPY_ICON_SVG}<span>Kopyala</span>`;
+    copyBtn.title = t('chat.copyMsgAria');
+    copyBtn.setAttribute('aria-label', t('chat.copyMsgAria'));
+    copyBtn.innerHTML = `${MSG_COPY_ICON_SVG}<span>${escapeHtml(t('common.copy'))}</span>`;
     copyBtn.addEventListener('click', async () => {
       const ok = await copyTextReliable(textToCopy);
       if (ok) {
         copyBtn.classList.add('is-copied');
-        copyBtn.innerHTML = '<span>✓ Kopyalandı</span>';
+        copyBtn.innerHTML = `<span>✓ ${escapeHtml(t('common.copied'))}</span>`;
         setTimeout(() => {
           copyBtn.classList.remove('is-copied');
-          copyBtn.innerHTML = `${MSG_COPY_ICON_SVG}<span>Kopyala</span>`;
+          copyBtn.innerHTML = `${MSG_COPY_ICON_SVG}<span>${escapeHtml(t('common.copy'))}</span>`;
         }, 1600);
       } else {
-        showToast('Kopyalanamadı');
+        showToast(t('common.copyFailed'));
       }
     });
     actions.appendChild(copyBtn);
@@ -1849,9 +1863,9 @@ function renderMessageFooter(wrapper, { createdAt = '', role = 'assistant', rawT
       const reuseBtn = document.createElement('button');
       reuseBtn.type = 'button';
       reuseBtn.className = 'msg-action-btn';
-      reuseBtn.title = 'Mesaj kutusuna al';
-      reuseBtn.setAttribute('aria-label', 'Mesaj kutusuna al');
-      reuseBtn.innerHTML = `${MSG_REUSE_ICON_SVG}<span>Kutuya Al</span>`;
+      reuseBtn.title = t('chat.reuseMsgAria');
+      reuseBtn.setAttribute('aria-label', t('chat.reuseMsgAria'));
+      reuseBtn.innerHTML = `${MSG_REUSE_ICON_SVG}<span>${escapeHtml(t('chat.reuseLabel'))}</span>`;
       reuseBtn.addEventListener('click', () => {
         el.promptInput.value = textToCopy;
         autoResizeInput();
@@ -1883,17 +1897,17 @@ function createErrorBannerWithRetry(message, retryItem, { userEl = null, assista
 
   const textEl = document.createElement('div');
   textEl.className = 'error-banner-text';
-  textEl.textContent = message || 'Bir hata oluştu.';
+  textEl.textContent = message || t('common.errorGeneric');
   errDiv.appendChild(textEl);
 
   if (retryItem && (retryItem.prompt || (Array.isArray(retryItem.attachments) && retryItem.attachments.length > 0))) {
     const retryBtn = document.createElement('button');
     retryBtn.type = 'button';
     retryBtn.className = 'retry-msg-btn';
-    retryBtn.textContent = '↻ Tekrar Dene';
+    retryBtn.textContent = t('chat.retryBtn');
     retryBtn.addEventListener('click', () => {
       if (state.isStreaming) {
-        showToast('Önce çalışan yanıtın bitmesini bekle.');
+        showToast(t('chat.waitActiveResponse'));
         return;
       }
       if (userEl && userEl.parentNode) userEl.remove();
@@ -1935,7 +1949,7 @@ function createMessageElement(msg) {
           const safeUrl = sanitizeUrl(m.url);
           if (safeUrl === '#') continue;
           const safeName =
-            m.name || basename(extractPathFromApiMediaUrl(safeUrl) || safeUrl) || 'Görsel';
+            m.name || basename(extractPathFromApiMediaUrl(safeUrl) || safeUrl) || t('common.image');
           const img = document.createElement('img');
           img.className = 'msg-user-img-thumb';
           img.src = safeUrl;
@@ -1953,7 +1967,7 @@ function createMessageElement(msg) {
       for (const m of fileItems) {
         const safeUrl = sanitizeUrl(m.url);
         const mediaPath = extractPathFromApiMediaUrl(safeUrl);
-        const safeName = m.name || basename(mediaPath || safeUrl) || 'Dosya';
+        const safeName = m.name || basename(mediaPath || safeUrl) || t('common.file');
         if (safeUrl === '#') {
           const chip = document.createElement('span');
           chip.className = 'msg-user-file-chip';
@@ -2034,7 +2048,7 @@ function createLoadOlderElement() {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'load-older-btn';
-  btn.textContent = '↑ Daha eski mesajları yükle';
+  btn.textContent = t('chat.loadOlder');
   wrap.appendChild(btn);
   return wrap;
 }
@@ -2119,7 +2133,7 @@ function renderArtifactsSheet(conv) {
   el.chatArtifactsCount.textContent = String(items.length);
 
   if (items.length === 0) {
-    el.artifactsContent.innerHTML = '<div class="empty-artifacts-sm">Bu sohbette henüz medya veya dosya yok.</div>';
+    el.artifactsContent.innerHTML = `<div class="empty-artifacts-sm">${escapeHtml(t('media.chatArtifactsEmpty'))}</div>`;
     updateMediaSummaryText();
     return;
   }
@@ -2133,11 +2147,11 @@ function renderArtifactsSheet(conv) {
   if (videos.length > 0) {
     sections.push(
       `<div>` +
-        `<h4 class="artifact-section-title">Videolar (${videos.length})</h4>` +
+        `<h4 class="artifact-section-title">${escapeHtml(t('media.videosSection', { count: videos.length }))}</h4>` +
         `<div class="media-grid">${videos
           .map((v) => {
             const safeUrl = escapeHtml(sanitizeUrl(v.url));
-            const safeName = escapeHtml(v.name || 'Video');
+            const safeName = escapeHtml(v.name || t('common.video'));
             const sizeLabel = v.size ? ` • ${formatBytes(v.size)}` : '';
             return (
               `<div class="media-card">` +
@@ -2145,8 +2159,8 @@ function renderArtifactsSheet(conv) {
                 `<div class="media-card-footer">` +
                   `<div class="media-caption" title="${safeName}">${safeName}${escapeHtml(sizeLabel)}</div>` +
                   `<div class="media-card-actions">` +
-                    `<button type="button" class="media-action-btn" data-video-src="${safeUrl}" data-video-title="${safeName}">Büyüt</button>` +
-                    `<a class="media-download-link" href="${safeUrl}" download="${safeName}" data-media-download="true" data-download-name="${safeName}">İndir</a>` +
+                    `<button type="button" class="media-action-btn" data-video-src="${safeUrl}" data-video-title="${safeName}">${escapeHtml(t('common.expand'))}</button>` +
+                    `<a class="media-download-link" href="${safeUrl}" download="${safeName}" data-media-download="true" data-download-name="${safeName}">${escapeHtml(t('common.download'))}</a>` +
                   `</div>` +
                 `</div>` +
               `</div>`
@@ -2160,11 +2174,11 @@ function renderArtifactsSheet(conv) {
   if (images.length > 0) {
     sections.push(
       `<div>` +
-        `<h4 class="artifact-section-title">Görseller (${images.length})</h4>` +
+        `<h4 class="artifact-section-title">${escapeHtml(t('media.imagesSection', { count: images.length }))}</h4>` +
         `<div class="media-grid">${images
           .map((img) => {
             const safeUrl = escapeHtml(sanitizeUrl(img.url));
-            const safeName = escapeHtml(img.name || 'Görsel');
+            const safeName = escapeHtml(img.name || t('common.image'));
             return (
               `<div class="media-card">` +
                 `<img src="${safeUrl}" alt="${safeName}" loading="lazy" data-lightbox-src="${safeUrl}" data-lightbox-title="${safeName}">` +
@@ -2180,12 +2194,12 @@ function renderArtifactsSheet(conv) {
   if (docs.length > 0) {
     sections.push(
       `<div>` +
-        `<h4 class="artifact-section-title">Belgeler ve Dosyalar (${docs.length})</h4>` +
+        `<h4 class="artifact-section-title">${escapeHtml(t('media.docsSection', { count: docs.length }))}</h4>` +
         `<div class="artifact-file-list">${docs
           .map((doc) => {
             const rawSafeUrl = sanitizeUrl(doc.url);
             const safeUrl = escapeHtml(rawSafeUrl);
-            const safeName = escapeHtml(doc.name || 'Dosya');
+            const safeName = escapeHtml(doc.name || t('common.file'));
             const meta = [doc.kind?.toUpperCase(), formatBytes(doc.size)].filter(Boolean).join(' • ');
             if (rawSafeUrl === '#') {
               return (
@@ -2206,7 +2220,7 @@ function renderArtifactsSheet(conv) {
                     `<span class="artifact-file-name">${safeName}</span>` +
                     (meta ? `<span class="artifact-file-meta">${escapeHtml(meta)}</span>` : '') +
                   `</span>` +
-                  `<span class="artifact-kind-tag">Önizle</span>` +
+                  `<span class="artifact-kind-tag">${escapeHtml(t('common.preview'))}</span>` +
                 `</button>`
               );
             }
@@ -2216,7 +2230,7 @@ function renderArtifactsSheet(conv) {
                   `<span class="artifact-file-name">${safeName}</span>` +
                   (meta ? `<span class="artifact-file-meta">${escapeHtml(meta)}</span>` : '') +
                 `</span>` +
-                `<span class="artifact-kind-tag">Aç</span>` +
+                `<span class="artifact-kind-tag">${escapeHtml(t('common.open'))}</span>` +
               `</a>`
             );
           })
@@ -2295,8 +2309,8 @@ function startNewChatInProject(projectPath, projectName) {
   startNewChat();
   showToast(
     normalized
-      ? `Yeni sohbet: ${projectName || basename(normalized)}`
-      : 'Yeni sohbet'
+      ? t('chat.newChatInProjectToast', { name: projectName || basename(normalized) })
+      : t('chat.newChatToast')
   );
 }
 
@@ -2305,7 +2319,7 @@ function setStreamingUI(streaming) {
   el.stopBtn.hidden = !streaming;
   el.sendBtn.hidden = false;
   el.sendBtn.classList.toggle('is-queue-mode', streaming);
-  const label = streaming ? 'Kuyruğa ekle' : 'Gönder';
+  const label = streaming ? t('composer.queueSend') : t('common.send');
   el.sendBtn.title = label;
   el.sendBtn.setAttribute('aria-label', label);
   if (!streaming) {
@@ -2332,7 +2346,7 @@ function mapJobToolsForAccordion(tools) {
   return tools.map((t) => {
     if (typeof t === 'string') return { name: t, argsSummary: '' };
     return {
-      name: t?.name || 'araç',
+      name: t?.name || i18n.t('chat.toolSingle'),
       argsSummary: t?.status || t?.argsSummary || '',
     };
   });
@@ -2341,11 +2355,11 @@ function mapJobToolsForAccordion(tools) {
 function localizePermissionOptionLabel(opt) {
   const kind = String(opt?.kind || '').toLowerCase();
   const rawName = String(opt?.name || '').trim();
-  if (kind === 'allow_once') return 'İzin Ver (1 Kez)';
-  if (kind === 'allow_always') return 'Her Zaman İzin Ver';
-  if (kind === 'reject_once') return 'Reddet';
-  if (kind === 'reject_always') return 'Her Zaman Reddet';
-  return rawName || kind || 'Seç';
+  if (kind === 'allow_once') return t('perm.allowOnce');
+  if (kind === 'allow_always') return t('perm.allowAlways');
+  if (kind === 'reject_once') return t('perm.rejectOnce');
+  if (kind === 'reject_always') return t('perm.rejectAlways');
+  return rawName || kind || t('common.select');
 }
 
 function getPermissionButtonClass(kind) {
@@ -2396,12 +2410,12 @@ function renderPendingPermissionCard(assistantEl, job) {
               `</button>`
           )
           .join('')
-      : `<button type="button" class="perm-btn perm-btn-reject" data-perm-job="${escapeHtml(job.jobId || state.activeJobId || '')}" data-perm-req="${escapeHtml(perm.requestId)}" data-perm-opt="">İptal Et</button>`;
+      : `<button type="button" class="perm-btn perm-btn-reject" data-perm-job="${escapeHtml(job.jobId || state.activeJobId || '')}" data-perm-req="${escapeHtml(perm.requestId)}" data-perm-opt="">${escapeHtml(t('perm.cancelAction'))}</button>`;
 
   card.innerHTML =
     `<div class="perm-header">` +
-      `<span class="perm-badge">🔐 Onay Gerekli</span>` +
-      `<span class="perm-title">${escapeHtml(perm.title || 'İşlem izni gerekli')}</span>` +
+      `<span class="perm-badge">${escapeHtml(t('perm.badge'))}</span>` +
+      `<span class="perm-title">${escapeHtml(perm.title || t('perm.defaultTitle'))}</span>` +
     `</div>` +
     cmdHtml +
     detailHtml +
@@ -2426,13 +2440,13 @@ async function submitPermissionDecision(jobId, requestId, optionId, cardEl) {
     if (cardEl && cardEl.isConnected) {
       cardEl.remove();
     }
-    showToast(optionId ? 'Onay gönderildi, devam ediliyor...' : 'İşlem reddedildi');
+    showToast(optionId ? t('perm.approvedToast') : t('perm.rejectedToast'));
     state.activeJobPollNow?.();
   } catch (err) {
     for (const btn of buttons) {
       btn.disabled = false;
     }
-    showToast(`Onay gönderilemedi: ${err.message}`);
+    showToast(t('perm.sendFailed', { message: err.message }));
   }
 }
 
@@ -2477,13 +2491,15 @@ function renderLiveJobUpdate(assistantEl, job, { force = false } = {}) {
 
   if (job.status === 'running') {
     if (permId) {
-      el.liveToolText.textContent = `🔐 Onay bekleniyor: ${job.pendingPermission.title || 'İşlem izni'}`;
+      el.liveToolText.textContent = t('chat.liveWaitingPerm', {
+        title: job.pendingPermission.title || t('perm.shortTitle'),
+      });
       el.liveToolBanner.hidden = false;
     } else if (activeTool) {
-      el.liveToolText.textContent = `Çalışıyor: ${activeTool}...`;
+      el.liveToolText.textContent = t('chat.liveRunningTool', { tool: activeTool });
       el.liveToolBanner.hidden = false;
     } else if (thinking && !text) {
-      el.liveToolText.textContent = 'Düşünüyor...';
+      el.liveToolText.textContent = t('chat.liveThinking');
       el.liveToolBanner.hidden = false;
     } else {
       el.liveToolBanner.hidden = true;
@@ -2542,9 +2558,9 @@ function finalizeJob(assistantEl, job, viewConvId) {
           assistantEl.appendChild(mediaSlot);
         }
       } else if (job.status === 'done') {
-        bodyEl.innerHTML = '<p style="color:var(--text-muted)">Yanıt tamamlandı.</p>';
+        bodyEl.innerHTML = `<p style="color:var(--text-muted)">${escapeHtml(t('chat.responseDone'))}</p>`;
       } else if (job.status === 'stopped') {
-        bodyEl.innerHTML = '<p style="color:var(--text-muted)">Durduruldu.</p>';
+        bodyEl.innerHTML = `<p style="color:var(--text-muted)">${escapeHtml(t('chat.stopped'))}</p>`;
       } else if (job.status === 'error') {
         bodyEl.innerHTML = '';
       }
@@ -2553,7 +2569,7 @@ function finalizeJob(assistantEl, job, viewConvId) {
     if (job.status === 'stopped' && text && !assistantEl.querySelector('.job-stopped-note')) {
       const note = document.createElement('div');
       note.className = 'job-stopped-note';
-      note.textContent = 'Yanıt durduruldu.';
+      note.textContent = t('chat.responseStopped');
       assistantEl.appendChild(note);
     }
 
@@ -2564,7 +2580,7 @@ function finalizeJob(assistantEl, job, viewConvId) {
         (!state.lastSentItemConvId || state.lastSentItemConvId === (state.activeConversationId || resolvedConvId))
           ? state.lastSentItem
           : null);
-      const errDiv = createErrorBannerWithRetry(job.error || 'Bir hata oluştu.', retryItem, {
+      const errDiv = createErrorBannerWithRetry(job.error || t('common.errorGeneric'), retryItem, {
         userEl: state.activeJobUserEl || null,
         assistantEl,
       });
@@ -2708,7 +2724,7 @@ function startJobPolling(jobId, { assistantEl, userEl = null, retryItem = null, 
       // Transient network hiccup (e.g. phone locked, app backgrounded, Tailscale reconnect) — retry silently
       state.activeJobConsecutiveErrors += 1;
       if (state.activeJobConsecutiveErrors >= 3) {
-        el.liveToolText.textContent = 'Bağlantı yeniden kuruluyor...';
+        el.liveToolText.textContent = t('chat.reconnecting');
         el.liveToolBanner.hidden = false;
       }
       const backoffMs = Math.min(2500, JOB_POLL_INTERVAL_MS + state.activeJobConsecutiveErrors * 300);
@@ -2863,18 +2879,18 @@ function renderQueueBar() {
   el.queueBar.innerHTML = state.messageQueue
     .map((item) => {
       const attCount = Array.isArray(item.attachments) ? item.attachments.length : 0;
-      const preview = String(item.prompt || '').replace(/\s+/g, ' ').trim() || 'Ekli dosya';
+      const preview = String(item.prompt || '').replace(/\s+/g, ' ').trim() || t('composer.attachmentsAria');
       const attTag = attCount > 0 ? `<span class="queue-att-tag">📎 ${attCount}</span>` : '';
       return (
         `<div class="queue-item" data-queue-id="${item.id}">` +
           `<div class="queue-item-main">` +
-            `<span class="queue-badge">Kuyrukta</span>` +
+            `<span class="queue-badge">${escapeHtml(t('composer.queueBadge'))}</span>` +
             `<span class="queue-preview" title="${escapeHtml(preview)}">${escapeHtml(preview)}</span>` +
             attTag +
           `</div>` +
           `<div class="queue-item-actions">` +
-            `<button type="button" class="queue-send-now-btn" data-queue-send-now="${item.id}">Şimdi Gönder</button>` +
-            `<button type="button" class="queue-remove-btn" data-queue-remove="${item.id}" aria-label="Kuyruktan kaldır" title="Kaldır">✕</button>` +
+            `<button type="button" class="queue-send-now-btn" data-queue-send-now="${item.id}">${escapeHtml(t('composer.queueSendNow'))}</button>` +
+            `<button type="button" class="queue-remove-btn" data-queue-remove="${item.id}" aria-label="${escapeHtml(t('composer.queueRemoveAria'))}" title="${escapeHtml(t('common.remove'))}">✕</button>` +
           `</div>` +
         `</div>`
       );
@@ -2912,17 +2928,17 @@ async function stopCurrentJob({ silent = false, keepWatch = true } = {}) {
     assistantEl.querySelector('.permission-card')?.remove();
     const bodyEl = assistantEl.querySelector('.msg-assistant-body');
     if (bodyEl && bodyEl.querySelector('.streaming-dots')) {
-      bodyEl.innerHTML = '<p style="color:var(--text-muted)">Durduruldu.</p>';
+      bodyEl.innerHTML = `<p style="color:var(--text-muted)">${escapeHtml(t('chat.stopped'))}</p>`;
     } else if (!assistantEl.querySelector('.job-stopped-note')) {
       const note = document.createElement('div');
       note.className = 'job-stopped-note';
-      note.textContent = 'Yanıt durduruldu.';
+      note.textContent = t('chat.responseStopped');
       assistantEl.appendChild(note);
     }
   }
 
   if (!silent) {
-    showToast('Yanıt durduruldu');
+    showToast(t('chat.responseStoppedToast'));
   }
   loadConversations();
   refreshGitStatus();
@@ -3041,7 +3057,7 @@ async function sendMessagePayload(item) {
     }
 
     if (!response.ok || !data?.jobId) {
-      const msg = data?.error || data?.message || `İstek başarısız (${response.status})`;
+      const msg = data?.error || data?.message || t('chat.requestFailed', { status: response.status });
       throw new Error(msg);
     }
 
@@ -3062,7 +3078,7 @@ async function sendMessagePayload(item) {
   } catch (err) {
     setStreamingUI(false);
     bodyEl.innerHTML = '';
-    const errDiv = createErrorBannerWithRetry(err?.message || 'İstek başlatılamadı.', state.lastSentItem, {
+    const errDiv = createErrorBannerWithRetry(err?.message || t('chat.requestStartFailed'), state.lastSentItem, {
       userEl,
       assistantEl,
     });
@@ -3080,7 +3096,7 @@ async function sendMessagePayload(item) {
 
 async function sendPrompt(promptText) {
   if (state.pendingAttachments.some((a) => a.uploading)) {
-    showToast('Dosyalar yükleniyor, lütfen bekle...');
+    showToast(t('composer.attachUploading'));
     return;
   }
 
@@ -3090,7 +3106,7 @@ async function sendPrompt(promptText) {
 
   let prompt = (promptText ?? el.promptInput.value).trim();
   if (!prompt && attachmentsToSend.length > 0) {
-    prompt = 'Ekli dosyaları incele.';
+    prompt = t('composer.attachDefaultPrompt');
   }
   if (!prompt) return;
 
@@ -3114,7 +3130,7 @@ async function sendPrompt(promptText) {
     closeModelPicker();
     state.messageQueue.push(item);
     renderQueueBar();
-    showToast('Mesaj kuyruğa eklendi');
+    showToast(t('composer.queuedToast'));
     return;
   }
 
@@ -3140,7 +3156,7 @@ function renderAttachmentBar() {
         isImg && att.url
           ? `<img class="attachment-thumb" src="${escapeHtml(sanitizeUrl(att.url))}" alt="${escapeHtml(att.name)}">`
           : `<span class="attachment-file-icon" aria-hidden="true">${isImg ? '🖼️' : '📄'}</span>`;
-      const metaText = att.uploading ? 'Yükleniyor...' : formatBytes(att.size);
+      const metaText = att.uploading ? t('common.loading') : formatBytes(att.size);
       return (
         `<div class="attachment-chip${att.uploading ? ' uploading' : ''}" data-att-id="${att.id}">` +
           thumbHtml +
@@ -3148,7 +3164,7 @@ function renderAttachmentBar() {
             `<span class="attachment-name">${escapeHtml(att.name)}</span>` +
             `<span class="attachment-size">${escapeHtml(metaText)}</span>` +
           `</div>` +
-          `<button type="button" class="attachment-remove" data-remove-att-id="${att.id}" aria-label="Dosyayı kaldır">×</button>` +
+          `<button type="button" class="attachment-remove" data-remove-att-id="${att.id}" aria-label="${escapeHtml(t('composer.attachRemoveAria'))}">×</button>` +
         `</div>`
       );
     })
@@ -3261,7 +3277,7 @@ async function uploadSingleFile(file) {
       // ignore non-JSON
     }
     if (!res.ok) {
-      throw new Error(body?.error || body?.message || `Yükleme başarısız (${res.status})`);
+      throw new Error(body?.error || body?.message || t('composer.uploadFailed', { status: res.status }));
     }
     const target = state.pendingAttachments.find((a) => a.id === id);
     if (!target) return; // removed while uploading
@@ -3278,7 +3294,7 @@ async function uploadSingleFile(file) {
     state.pendingAttachments = state.pendingAttachments.filter((a) => a.id !== id);
     renderAttachmentBar();
     updateSendButtonState();
-    showToast(`Dosya yüklenemedi: ${err.message || 'Bağlantı hatası'}`, 5000);
+    showToast(t('composer.fileUploadError', { message: err.message || t('common.connectionError') }), 5000);
   }
 }
 
@@ -3343,7 +3359,7 @@ function splitFilePath(relPath) {
 
 function renderUnifiedDiffHtml(diffText, truncated) {
   if (!diffText || !diffText.trim()) {
-    return '<div class="git-diff-loading">Görünecek diff yok.</div>';
+    return `<div class="git-diff-loading">${escapeHtml(t('git.diffEmpty'))}</div>`;
   }
   const lines = String(diffText).replace(/\r\n/g, '\n').split('\n');
   const linesHtml = lines
@@ -3363,7 +3379,7 @@ function renderUnifiedDiffHtml(diffText, truncated) {
     .join('');
 
   const truncHtml = truncated
-    ? '<div class="git-diff-truncated">Diff çok uzun olduğu için kısaltıldı.</div>'
+    ? `<div class="git-diff-truncated">${escapeHtml(t('git.diffTruncated'))}</div>`
     : '';
 
   return `<div class="git-diff-view">${linesHtml}</div>${truncHtml}`;
@@ -3373,8 +3389,8 @@ function renderGitSheet() {
   const ws = getActiveWorkspacePath();
   if (!ws) {
     el.gitBranchBadge.hidden = true;
-    el.gitSubtitle.textContent = 'Aktif proje seçili değil';
-    el.gitContent.innerHTML = '<div class="empty-artifacts">Git durumunu görmek için bir proje seç.</div>';
+    el.gitSubtitle.textContent = t('panel.noActiveProject');
+    el.gitContent.innerHTML = `<div class="empty-artifacts">${escapeHtml(t('git.selectProject'))}</div>`;
     return;
   }
 
@@ -3382,7 +3398,7 @@ function renderGitSheet() {
   if (!data || data.workspace !== ws) {
     el.gitBranchBadge.hidden = true;
     el.gitSubtitle.textContent = basename(ws);
-    el.gitContent.innerHTML = '<div class="empty-artifacts">Git durumu yükleniyor...</div>';
+    el.gitContent.innerHTML = `<div class="empty-artifacts">${escapeHtml(t('git.loading'))}</div>`;
     return;
   }
 
@@ -3396,7 +3412,7 @@ function renderGitSheet() {
   if (!data.isGitRepo) {
     el.gitBranchBadge.hidden = true;
     el.gitSubtitle.textContent = basename(ws);
-    el.gitContent.innerHTML = '<div class="empty-artifacts">Bu proje bir Git deposu değil.</div>';
+    el.gitContent.innerHTML = `<div class="empty-artifacts">${escapeHtml(t('git.notRepo'))}</div>`;
     return;
   }
 
@@ -3408,10 +3424,10 @@ function renderGitSheet() {
   }
 
   const files = Array.isArray(data.files) ? data.files : [];
-  el.gitSubtitle.textContent = `${basename(ws)} • ${files.length} değişiklik`;
+  el.gitSubtitle.textContent = t('git.changesCount', { ws: basename(ws), count: files.length });
 
   if (files.length === 0) {
-    el.gitContent.innerHTML = '<div class="empty-artifacts">Çalışma dizini temiz. Değişiklik yok.</div>';
+    el.gitContent.innerHTML = `<div class="empty-artifacts">${escapeHtml(t('git.cleanTree'))}</div>`;
     return;
   }
 
@@ -3497,7 +3513,7 @@ async function toggleGitFileDiff(itemEl, filePath) {
     return;
   }
 
-  diffContainer.innerHTML = '<div class="git-diff-loading">Diff yükleniyor...</div>';
+  diffContainer.innerHTML = `<div class="git-diff-loading">${escapeHtml(t('git.diffLoading'))}</div>`;
   try {
     const params = new URLSearchParams({ workspace: ws, file: filePath });
     const data = await fetchJson(`/api/git/diff?${params.toString()}`);
@@ -3657,16 +3673,16 @@ function updatePushUI({ hint = '' } = {}) {
   el.pushToggleBtn.disabled = !state.pushSupported || state.pushBusy;
 
   if (!state.pushSupported) {
-    el.pushStatusText.textContent = 'Desteklenmiyor';
+    el.pushStatusText.textContent = t('push.unsupported');
     el.pushTestBtn.hidden = true;
   } else if (state.pushBusy) {
-    el.pushStatusText.textContent = 'İşleniyor...';
+    el.pushStatusText.textContent = t('push.busy');
     el.pushTestBtn.hidden = !state.pushSubscribed;
   } else if (state.pushSubscribed) {
-    el.pushStatusText.textContent = 'Açık';
+    el.pushStatusText.textContent = t('push.on');
     el.pushTestBtn.hidden = false;
   } else {
-    el.pushStatusText.textContent = 'Kapalı';
+    el.pushStatusText.textContent = t('push.off');
     el.pushTestBtn.hidden = true;
   }
 
@@ -3696,8 +3712,8 @@ async function initServiceWorkerAndPush() {
     state.pushSubscribed = false;
     const hint =
       isIosDevice() && !isStandaloneMode()
-        ? 'iOS Safari’de bildirimler için Ana Ekrana Ekle gerekli.'
-        : 'Bu tarayıcı Web Push bildirimlerini desteklemiyor.';
+        ? t('push.iosHint')
+        : t('push.browserUnsupported');
     updatePushUI({ hint });
     return;
   }
@@ -3734,7 +3750,7 @@ async function handlePushToggle() {
         await existing.unsubscribe();
       }
       state.pushSubscribed = false;
-      showToast('Push bildirimleri kapatıldı');
+      showToast(t('push.disabledToast'));
       updatePushUI();
       return;
     }
@@ -3742,14 +3758,14 @@ async function handlePushToggle() {
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') {
       state.pushSubscribed = false;
-      updatePushUI({ hint: 'Bildirim izni verilmedi. Tarayıcı ayarlarından izin verebilirsin.' });
-      showToast('Bildirim izni reddedildi');
+      updatePushUI({ hint: t('push.deniedHint') });
+      showToast(t('push.deniedToast'));
       return;
     }
 
     const keyData = await fetchJson('/api/push/vapid-public-key');
     if (!keyData?.publicKey) {
-      throw new Error('VAPID anahtarı alınamadı');
+      throw new Error(t('push.vapidFailed'));
     }
 
     const sub = await reg.pushManager.subscribe({
@@ -3764,10 +3780,10 @@ async function handlePushToggle() {
     });
 
     state.pushSubscribed = true;
-    showToast('Push bildirimleri açıldı');
+    showToast(t('push.enabledToast'));
     updatePushUI();
   } catch (err) {
-    showToast(`Bildirim hatası: ${err.message}`);
+    showToast(t('push.errorToast', { message: err.message }));
     updatePushUI({ hint: err.message });
   } finally {
     state.pushBusy = false;
@@ -3779,21 +3795,21 @@ async function handlePushTest() {
   if (state.pushBusy) return;
   el.pushTestBtn.disabled = true;
   const origLabel = el.pushTestBtn.textContent;
-  el.pushTestBtn.textContent = 'Gönderiliyor...';
+  el.pushTestBtn.textContent = t('push.sending');
   try {
     const res = await fetchJson('/api/push/test', { method: 'POST' });
     if (res?.sent > 0) {
-      showToast('Test bildirimi gönderildi');
+      showToast(t('push.testSent'));
     } else if (res?.errors?.length > 0) {
-      showToast(`Bildirim hatası: ${res.errors[0]}`);
+      showToast(t('push.errorToast', { message: res.errors[0] }));
     } else {
-      showToast('Aktif abonelik bulunamadı');
+      showToast(t('push.noActiveSub'));
     }
   } catch (err) {
-    showToast(`Test bildirimi başarısız: ${err.message}`);
+    showToast(t('push.testFailed', { message: err.message }));
   } finally {
     el.pushTestBtn.disabled = false;
-    el.pushTestBtn.textContent = origLabel;
+    el.pushTestBtn.textContent = t('settings.pushTest');
   }
 }
 
@@ -3865,7 +3881,7 @@ function getCleanBaseModelName(modelId) {
 
 function formatActiveModelDisplay() {
   if (!state.selectedModel) {
-    return state.modelsLoaded ? 'Model seç' : 'Model...';
+    return state.modelsLoaded ? t('composer.modelSelect') : t('composer.modelLoading');
   }
   const baseName = getCleanBaseModelName(state.selectedModel);
   const eff = state.selectedEffort || parseEffortFromModelId(state.selectedModel);
@@ -3879,8 +3895,8 @@ function renderActiveModelChip() {
   el.activeModelChipLabel.textContent = display;
   if (el.activeModelChip) {
     const found = state.models.find((m) => m.id === state.selectedModel);
-    const full = found?.label || state.selectedModel || 'Model seç';
-    el.activeModelChip.title = `Model: ${full} — değiştirmek için dokun`;
+    const full = found?.label || state.selectedModel || t('composer.modelSelect');
+    el.activeModelChip.title = t('composer.activeModelTitleFull', { model: full });
   }
 }
 
@@ -3950,17 +3966,17 @@ function renderModelPicker() {
   if (!el.modelPickerMenu) return;
   const headerHtml =
     `<div class="model-picker-header">` +
-      `<span class="model-picker-title">Model Seçici${state.models.length ? ` (${state.models.length})` : ''}</span>` +
-      `<button type="button" class="model-picker-close" data-model-picker-close="1" aria-label="Model seçiciyi kapat">×</button>` +
+      `<span class="model-picker-title">${escapeHtml(t('modelPicker.title'))}${state.models.length ? ` (${state.models.length})` : ''}</span>` +
+      `<button type="button" class="model-picker-close" data-model-picker-close="1" aria-label="${escapeHtml(t('modelPicker.closeAria'))}">×</button>` +
     `</div>`;
 
   if (!state.modelsLoaded) {
-    el.modelPickerMenu.innerHTML = `${headerHtml}<div class="model-picker-empty">Modeller yükleniyor...</div>`;
+    el.modelPickerMenu.innerHTML = `${headerHtml}<div class="model-picker-empty">${escapeHtml(t('modelPicker.loading'))}</div>`;
     return;
   }
 
   if (state.models.length === 0) {
-    el.modelPickerMenu.innerHTML = `${headerHtml}<div class="model-picker-empty">Kullanılabilir model bulunamadı.</div>`;
+    el.modelPickerMenu.innerHTML = `${headerHtml}<div class="model-picker-empty">${escapeHtml(t('modelPicker.empty'))}</div>`;
     return;
   }
 
@@ -4045,7 +4061,7 @@ function calcCacheRate(bucket) {
   return Math.round(((Number(bucket.cacheReadTokens) || 0) / denom) * 100);
 }
 
-function renderUsageCardHtml(title, bucket, emptyLabel = 'Veri yok', { featured = false, badge = '' } = {}) {
+function renderUsageCardHtml(title, bucket, emptyLabel = t('common.noData'), { featured = false, badge = '' } = {}) {
   const cardCls = `usage-card${featured ? ' usage-card-featured' : ''}`;
   if (!bucket) {
     return `
@@ -4061,9 +4077,10 @@ function renderUsageCardHtml(title, bucket, emptyLabel = 'Veri yok', { featured 
   }
   const cacheRate = calcCacheRate(bucket);
   const turns = Number(bucket.turns) || 0;
+  const turnsText = t('usage.turns', { count: turns });
   const rightPill = badge
-    ? `<span class="usage-turn-pill">${escapeHtml(badge)} • ${turns} tur</span>`
-    : `<span class="usage-turn-pill">${turns} tur</span>`;
+    ? `<span class="usage-turn-pill">${escapeHtml(badge)} • ${escapeHtml(turnsText)}</span>`
+    : `<span class="usage-turn-pill">${escapeHtml(turnsText)}</span>`;
   return `
     <div class="${cardCls}">
       <div class="usage-card-top">
@@ -4072,8 +4089,8 @@ function renderUsageCardHtml(title, bucket, emptyLabel = 'Veri yok', { featured 
       </div>
       <div class="usage-card-total">${escapeHtml(formatTokenCount(bucket.totalTokens))}</div>
       <div class="usage-card-meta">
-        <span>Giriş: <strong>${escapeHtml(formatTokenCount(bucket.inputTokens))}</strong> • Çıkış: <strong>${escapeHtml(formatTokenCount(bucket.outputTokens))}</strong></span>
-        <span>Önbellek: <strong>${escapeHtml(formatTokenCount(bucket.cacheReadTokens))}</strong> (${cacheRate}%)</span>
+        <span>${escapeHtml(t('usage.input'))}: <strong>${escapeHtml(formatTokenCount(bucket.inputTokens))}</strong> • ${escapeHtml(t('usage.output'))}: <strong>${escapeHtml(formatTokenCount(bucket.outputTokens))}</strong></span>
+        <span>${escapeHtml(t('usage.cache'))}: <strong>${escapeHtml(formatTokenCount(bucket.cacheReadTokens))}</strong> (${cacheRate}%)</span>
       </div>
     </div>
   `;
@@ -4083,7 +4100,7 @@ function formatLocalClockTime(isoStr) {
   if (!isoStr) return '';
   const dt = new Date(isoStr);
   if (Number.isNaN(dt.getTime())) return isoStr;
-  return dt.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  return dt.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 function renderUsageRateLimitsHtml(rateLimits) {
@@ -4091,9 +4108,9 @@ function renderUsageRateLimitsHtml(rateLimits) {
   const itemsHtml = rateLimits
     .slice(0, 6)
     .map((ev) => {
-      const modelName = ev?.model ? getCleanBaseModelName(ev.model) || ev.model : 'Genel';
+      const modelName = ev?.model ? getCleanBaseModelName(ev.model) || ev.model : t('common.general');
       const occurred = ev?.occurredAt ? formatRelativeTime(ev.occurredAt) || formatLocalClockTime(ev.occurredAt) : '';
-      const reset = ev?.resetAt ? `Sıfırlanma: ${formatLocalClockTime(ev.resetAt)}` : '';
+      const reset = ev?.resetAt ? t('usage.reset', { time: formatLocalClockTime(ev.resetAt) }) : '';
       const meta = [occurred, reset].filter(Boolean).join(' • ');
       return `
         <div class="usage-rate-item">
@@ -4101,7 +4118,7 @@ function renderUsageRateLimitsHtml(rateLimits) {
             <span class="usage-rate-model">${escapeHtml(modelName)}</span>
             ${meta ? `<span class="usage-rate-time">${escapeHtml(meta)}</span>` : ''}
           </div>
-          <div class="usage-rate-msg">${escapeHtml(ev?.message || 'Kota / hız limiti uyarısı alındı.')}</div>
+          <div class="usage-rate-msg">${escapeHtml(ev?.message || t('usage.rateLimitDefaultMsg'))}</div>
         </div>
       `;
     })
@@ -4109,7 +4126,7 @@ function renderUsageRateLimitsHtml(rateLimits) {
 
   return `
     <div class="usage-rate-alerts" role="alert">
-      <div class="usage-rate-title">⚠️ Aktif Kota / Hız Limiti Uyarıları (${rateLimits.length})</div>
+      <div class="usage-rate-title">${escapeHtml(t('usage.rateLimitTitle', { count: rateLimits.length }))}</div>
       <div class="usage-rate-list">${itemsHtml}</div>
     </div>
   `;
@@ -4118,22 +4135,22 @@ function renderUsageRateLimitsHtml(rateLimits) {
 function renderUsageModalContent(data) {
   const rateLimitsHtml = renderUsageRateLimitsHtml(data?.rateLimits);
 
-  const last5hHtml = renderUsageCardHtml('Son 5 Saat', data?.last5h, 'Son 5 saatte kullanım yok', {
+  const last5hHtml = renderUsageCardHtml(t('usage.last5h'), data?.last5h, t('usage.last5hEmpty'), {
     featured: true,
-    badge: '5 sa kota penceresi',
+    badge: t('usage.last5hBadge'),
   });
 
   const cardsHtml = [
-    renderUsageCardHtml('Son 24 Saat', data?.today),
-    renderUsageCardHtml('Son 7 Gün', data?.week),
-    renderUsageCardHtml('Aktif Sohbet', data?.currentConversation, 'Sohbet seçili değil'),
-    renderUsageCardHtml('Toplam', data?.allTime),
+    renderUsageCardHtml(t('usage.last24h'), data?.today),
+    renderUsageCardHtml(t('usage.last7d'), data?.week),
+    renderUsageCardHtml(t('usage.activeChat'), data?.currentConversation, t('usage.noChatSelected')),
+    renderUsageCardHtml(t('usage.total'), data?.allTime),
   ].join('');
 
   const projects = Array.isArray(data?.byProject) ? data.byProject : [];
   const maxTokens = projects.reduce((max, p) => Math.max(max, Number(p.totalTokens) || 0), 0);
 
-  let projectsHtml = '<div class="usage-project-sub">Henüz proje bazlı token kaydı yok.</div>';
+  let projectsHtml = `<div class="usage-project-sub">${escapeHtml(t('usage.byProjectEmpty'))}</div>`;
   if (projects.length > 0) {
     projectsHtml = projects
       .slice(0, 12)
@@ -4142,13 +4159,13 @@ function renderUsageModalContent(data) {
         const cacheRate = calcCacheRate(p);
         const turns = Number(p.turns) || 0;
         const chats = Number(p.conversations) || 0;
-        const subParts = [`${turns} tur`];
-        if (chats > 0) subParts.push(`${chats} sohbet`);
-        subParts.push(`önbellek %${cacheRate}`);
+        const subParts = [t('usage.turns', { count: turns })];
+        if (chats > 0) subParts.push(t('usage.chats', { count: chats }));
+        subParts.push(t('usage.cacheShort', { rate: cacheRate }));
         return `
           <div class="usage-project-row">
             <div class="usage-project-head">
-              <span class="usage-project-name" title="${escapeHtml(p.project || '')}">${escapeHtml(p.project || 'Diğer')}</span>
+              <span class="usage-project-name" title="${escapeHtml(p.project || '')}">${escapeHtml(p.project || t('common.other'))}</span>
               <span class="usage-project-val">${escapeHtml(formatTokenCount(p.totalTokens))}</span>
             </div>
             <div class="usage-bar-track">
@@ -4165,7 +4182,9 @@ function renderUsageModalContent(data) {
   if (data?.updatedAt) {
     const dt = new Date(data.updatedAt);
     if (!Number.isNaN(dt.getTime())) {
-      updatedText = ` • Güncelleme: ${dt.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
+      updatedText = t('usage.updated', {
+        time: dt.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' }),
+      });
     }
   }
 
@@ -4174,16 +4193,16 @@ function renderUsageModalContent(data) {
     ${last5hHtml}
     <div class="usage-grid">${cardsHtml}</div>
     <div class="usage-section">
-      <div class="usage-section-title">Proje Bazlı Kullanım</div>
+      <div class="usage-section-title">${escapeHtml(t('usage.byProjectTitle'))}</div>
       <div class="usage-projects">${projectsHtml}</div>
     </div>
-    <p class="usage-note">Not: <code>agy</code> CLI, Google’ın bulut kota yüzdesini (%) dışa açmadığı için 5 saatlik pencere yerel Antigravity transkriptlerinden hesaplanan canlı gerçek kullanımı gösterir.${escapeHtml(updatedText)}</p>
+    <p class="usage-note">${t('usage.note', { updated: escapeHtml(updatedText) })}</p>
   `;
 }
 
 async function loadUsageStats() {
   if (!el.usageModalBody) return;
-  el.usageModalBody.innerHTML = '<div class="usage-loading">Kullanım verileri yükleniyor...</div>';
+  el.usageModalBody.innerHTML = `<div class="usage-loading">${escapeHtml(t('usage.loading'))}</div>`;
   if (el.usageRefreshBtn) el.usageRefreshBtn.disabled = true;
   try {
     const convParam = state.activeConversationId
@@ -4192,7 +4211,7 @@ async function loadUsageStats() {
     const data = await fetchJson(`/api/usage${convParam}`);
     renderUsageModalContent(data);
   } catch (err) {
-    el.usageModalBody.innerHTML = `<div class="usage-error">Kullanım verileri alınamadı: ${escapeHtml(err.message)}</div>`;
+    el.usageModalBody.innerHTML = `<div class="usage-error">${escapeHtml(t('usage.loadFailed', { message: err.message }))}</div>`;
   } finally {
     if (el.usageRefreshBtn) el.usageRefreshBtn.disabled = false;
   }
@@ -4344,17 +4363,19 @@ function getHandoffMessagesSource(conv) {
 function buildDesktopHandoffText() {
   const conv = state.activeConversation;
   const wsPath = getActiveWorkspacePath();
-  const projectName = conv?.project || (wsPath ? basename(wsPath) : '') || 'Belirtilmedi';
-  const projectLine = wsPath ? `Proje: ${projectName} (${wsPath})` : `Proje: ${projectName}`;
-  const title = (conv?.title || el.chatTitle?.textContent || 'Adsız sohbet').trim();
+  const projectName = conv?.project || (wsPath ? basename(wsPath) : '') || t('common.notSpecified');
+  const projectLine = wsPath
+    ? `${t('handoff.docProject')}: ${projectName} (${wsPath})`
+    : `${t('handoff.docProject')}: ${projectName}`;
+  const title = (conv?.title || el.chatTitle?.textContent || t('drawer.untitledChat')).trim();
 
   const rawMessages = getHandoffMessagesSource(conv)
     .map((m) => {
-      const role = m.role === 'user' ? 'Kullanıcı' : 'Asistan';
+      const role = m.role === 'user' ? t('handoff.docUser') : t('handoff.docAssistant');
       let body = String(m.content || '').trim();
       if (!body && Array.isArray(m.media) && m.media.length > 0) {
-        const names = m.media.map((x) => x.name || basename(x.url || '') || 'medya').slice(0, 3);
-        body = `[Medya: ${names.join(', ')}]`;
+        const names = m.media.map((x) => x.name || basename(x.url || '') || t('common.media')).slice(0, 3);
+        body = t('handoff.docMedia', { names: names.join(', ') });
       }
       return body ? { role, content: body } : null;
     })
@@ -4377,30 +4398,30 @@ function buildDesktopHandoffText() {
       }
     }
     if (state.gitStatus.files.length > maxGit) {
-      gitLines.push(`- ... (+${state.gitStatus.files.length - maxGit} dosya daha)`);
+      gitLines.push(t('handoff.docMoreFiles', { count: state.gitStatus.files.length - maxGit }));
     }
   }
 
   const mediaPaths = collectHandoffMediaPaths(conv);
-  const footer = 'Yukarıdaki mobil oturumdan kaldığımız yerden devam edelim.';
+  const footer = t('handoff.docFooter');
 
   const assemble = (msgs, perMsgLimit) => {
     const blocks = [
-      `[ZeroG Mobil Oturum Devri]\n${projectLine}\nSohbet: ${title}`,
+      `${t('handoff.docHeader')}\n${projectLine}\n${t('handoff.docChat')}: ${title}`,
     ];
 
     if (msgs.length > 0) {
       const summaryLines = msgs.map((m) => `- ${m.role}: ${trimHandoffText(m.content, perMsgLimit)}`);
-      blocks.push(`Son konuşma özeti:\n${summaryLines.join('\n')}`);
+      blocks.push(`${t('handoff.docSummaryTitle')}\n${summaryLines.join('\n')}`);
     }
 
     if (gitLines.length > 0) {
-      blocks.push(`Değişen Git dosyaları:\n${gitLines.join('\n')}`);
+      blocks.push(`${t('handoff.docGitTitle')}\n${gitLines.join('\n')}`);
     }
 
     if (mediaPaths.length > 0) {
       blocks.push(
-        `İlgili medya / artifact dosyaları:\n${mediaPaths.map((p) => `- ${p}`).join('\n')}`
+        `${t('handoff.docMediaTitle')}\n${mediaPaths.map((p) => `- ${p}`).join('\n')}`
       );
     }
 
@@ -4434,7 +4455,7 @@ function buildDesktopHandoffText() {
 function updateHandoffCharCount() {
   if (!el.handoffCharCount || !el.handoffTextarea) return;
   const len = el.handoffTextarea.value.length;
-  el.handoffCharCount.textContent = `${len} karakter`;
+  el.handoffCharCount.textContent = t('handoff.charCount', { count: len });
 }
 
 function setHandoffModalStatus(copied) {
@@ -4442,8 +4463,8 @@ function setHandoffModalStatus(copied) {
   el.handoffStatusBadge.classList.toggle('is-copied', Boolean(copied));
   el.handoffStatusBadge.classList.toggle('is-manual', !copied);
   el.handoffStatusBadge.textContent = copied
-    ? "✓ Panoya kopyalandı — Mac'te Cmd+V"
-    : 'Kopyalamak için aşağıdaki butona dokun';
+    ? t('handoff.badgeCopied')
+    : t('handoff.badgeManual');
 }
 
 function openHandoffModal(text, { copied = false } = {}) {
@@ -4454,7 +4475,7 @@ function openHandoffModal(text, { copied = false } = {}) {
   setHandoffModalStatus(copied);
   if (el.handoffCopyBtn) {
     el.handoffCopyBtn.classList.remove('is-copied');
-    el.handoffCopyBtn.textContent = copied ? '📋 Tekrar Kopyala' : '📋 Panoya Kopyala';
+    el.handoffCopyBtn.textContent = copied ? t('handoff.copyAgain') : t('handoff.copyToClipboard');
   }
   el.handoffModal.hidden = false;
 }
@@ -4468,7 +4489,7 @@ let topbarHandoffResetTimer = null;
 
 async function triggerDesktopHandoff({ openModal = false } = {}) {
   if (!state.activeConversationId) {
-    showToast('Devretmek için önce bir sohbet aç');
+    showToast(t('handoff.openChatFirst'));
     return;
   }
 
@@ -4479,13 +4500,13 @@ async function triggerDesktopHandoff({ openModal = false } = {}) {
   if (openModal) {
     openHandoffModal(text, { copied });
     if (copied) {
-      showToast("📋 Masaüstü için kopyalandı — Mac'te Cmd+V ile yapıştır");
+      showToast(t('handoff.copiedToast'));
     }
     return;
   }
 
   if (copied) {
-    showToast("📋 Masaüstü için kopyalandı — Mac'te Cmd+V ile yapıştır");
+    showToast(t('handoff.copiedToast'));
     if (el.desktopHandoffBtn) {
       el.desktopHandoffBtn.classList.add('is-copied');
       clearTimeout(topbarHandoffResetTimer);
@@ -4513,7 +4534,7 @@ function renderSlashMenu(filter = '') {
       (item) =>
         `<button type="button" class="slash-item" role="menuitem" data-slash-cmd="${escapeHtml(item.cmd)}">` +
           `<span class="slash-cmd">${escapeHtml(item.cmd)}</span>` +
-          `<span class="slash-desc">${escapeHtml(item.desc)}</span>` +
+          `<span class="slash-desc">${escapeHtml(t(item.descKey))}</span>` +
         `</button>`
     )
     .join('');
@@ -4557,7 +4578,7 @@ function insertSlashCommand(cmd) {
 /* ---------------- 6. Antigravity 4-Tab Right Panel ---------------- */
 
 function formatShortWorkspacePath(ws) {
-  if (!ws) return 'Aktif proje seçili değil';
+  if (!ws) return t('panel.noActiveProject');
   const normalized = normalizeWorkspacePath(ws);
   return normalized.replace(/^\/Users\/[^/]+/, '~');
 }
@@ -4670,7 +4691,7 @@ function renderFilesBreadcrumb(wsName, relPath) {
   el.filesUpBtn.disabled = parts.length === 0;
 
   if (!wsName) {
-    el.filesBreadcrumb.innerHTML = '<span class="panel-subbar-text">Proje seçili değil</span>';
+    el.filesBreadcrumb.innerHTML = `<span class="panel-subbar-text">${escapeHtml(t('files.noProjectSelected'))}</span>`;
     return;
   }
 
@@ -4697,14 +4718,14 @@ function renderFilesTab() {
   const ws = getActiveWorkspacePath();
   if (!ws) {
     renderFilesBreadcrumb('', '');
-    el.filesContent.innerHTML = '<div class="empty-artifacts">Dosyaları görmek için bir proje seç.</div>';
+    el.filesContent.innerHTML = `<div class="empty-artifacts">${escapeHtml(t('files.selectProject'))}</div>`;
     return;
   }
 
   renderFilesBreadcrumb(basename(ws), state.filesPath);
 
   if (state.filesLoading) {
-    el.filesContent.innerHTML = '<div class="empty-artifacts">Dosyalar yükleniyor...</div>';
+    el.filesContent.innerHTML = `<div class="empty-artifacts">${escapeHtml(t('files.loading'))}</div>`;
     return;
   }
 
@@ -4714,7 +4735,7 @@ function renderFilesTab() {
   }
 
   if (!Array.isArray(state.filesEntries) || state.filesEntries.length === 0) {
-    el.filesContent.innerHTML = '<div class="empty-artifacts">Bu klasör boş.</div>';
+    el.filesContent.innerHTML = `<div class="empty-artifacts">${escapeHtml(t('files.emptyFolder'))}</div>`;
     return;
   }
 
@@ -4723,7 +4744,7 @@ function renderFilesTab() {
       const icon = getFileEntryIcon(entry);
       const name = escapeHtml(entry.name || '');
       const meta = entry.isDir
-        ? 'Klasör'
+        ? t('common.folder')
         : [entry.kind && entry.kind !== 'file' ? entry.kind.toUpperCase() : '', formatBytes(entry.size)]
             .filter(Boolean)
             .join(' • ');
@@ -4779,7 +4800,7 @@ async function loadFiles(relPath = state.filesPath, { force = false } = {}) {
   } catch (err) {
     if (getActiveWorkspacePath() !== ws || state.filesPath !== targetPath) return;
     state.filesEntries = [];
-    state.filesError = err.message || 'Dosyalar alınamadı.';
+    state.filesError = err.message || t('files.loadFailed');
   } finally {
     if (getActiveWorkspacePath() === ws && state.filesPath === targetPath) {
       state.filesLoading = false;
@@ -4803,11 +4824,11 @@ function handleFileEntryClick(entry) {
   }
   const safeUrl = sanitizeUrl(entry.url || '');
   if (entry.kind === 'video') {
-    openVideoModal(safeUrl, entry.name || 'Video');
+    openVideoModal(safeUrl, entry.name || t('common.video'));
     return;
   }
   if (entry.kind === 'image') {
-    openLightbox(safeUrl, entry.name || 'Görsel');
+    openLightbox(safeUrl, entry.name || t('common.image'));
     return;
   }
   const ws = getActiveWorkspacePath();
@@ -4822,8 +4843,8 @@ function updateMediaSummaryText() {
   const ws = getActiveWorkspacePath();
   const chatN = state.artifactsCount;
   const projN = state.projectMediaItems.length;
-  const wsLabel = ws ? basename(ws) : 'Proje yok';
-  el.mediaSummaryText.textContent = `${wsLabel} • ${chatN} sohbet, ${projN} proje`;
+  const wsLabel = ws ? basename(ws) : t('media.noProject');
+  el.mediaSummaryText.textContent = t('media.summaryCounts', { ws: wsLabel, chat: chatN, proj: projN });
 }
 
 function renderProjectMediaSection() {
@@ -4832,12 +4853,12 @@ function renderProjectMediaSection() {
   updateMediaSummaryText();
 
   if (!ws) {
-    el.projectMediaContent.innerHTML = '<div class="empty-artifacts-sm">Proje medyalarını görmek için bir proje seç.</div>';
+    el.projectMediaContent.innerHTML = `<div class="empty-artifacts-sm">${escapeHtml(t('media.projectMediaSelect'))}</div>`;
     return;
   }
 
   if (state.projectMediaLoading) {
-    el.projectMediaContent.innerHTML = '<div class="empty-artifacts-sm">Proje medyaları taranıyor...</div>';
+    el.projectMediaContent.innerHTML = `<div class="empty-artifacts-sm">${escapeHtml(t('media.projectMediaScanning'))}</div>`;
     return;
   }
 
@@ -4848,7 +4869,7 @@ function renderProjectMediaSection() {
 
   const items = state.projectMediaItems;
   if (!Array.isArray(items) || items.length === 0) {
-    el.projectMediaContent.innerHTML = '<div class="empty-artifacts-sm">Bu projede video veya görsel bulunamadı.</div>';
+    el.projectMediaContent.innerHTML = `<div class="empty-artifacts-sm">${escapeHtml(t('media.projectMediaEmpty'))}</div>`;
     return;
   }
 
@@ -4859,11 +4880,11 @@ function renderProjectMediaSection() {
   if (videos.length > 0) {
     blocks.push(
       `<div>` +
-        `<h4 class="artifact-section-title">Videolar (${videos.length})</h4>` +
+        `<h4 class="artifact-section-title">${escapeHtml(t('media.videosSection', { count: videos.length }))}</h4>` +
         `<div class="media-grid">${videos
           .map((v) => {
             const safeUrl = escapeHtml(sanitizeUrl(v.url));
-            const safeName = escapeHtml(v.name || 'Video');
+            const safeName = escapeHtml(v.name || t('common.video'));
             const sub = [v.relPath && v.relPath !== v.name ? v.relPath : '', formatBytes(v.size)]
               .filter(Boolean)
               .join(' • ');
@@ -4873,8 +4894,8 @@ function renderProjectMediaSection() {
                 `<div class="media-card-footer">` +
                   `<div class="media-caption" title="${escapeHtml(v.relPath || v.name || '')}">${safeName}${sub ? ` • ${escapeHtml(sub)}` : ''}</div>` +
                   `<div class="media-card-actions">` +
-                    `<button type="button" class="media-action-btn" data-video-src="${safeUrl}" data-video-title="${safeName}">Büyüt</button>` +
-                    `<a class="media-download-link" href="${safeUrl}" download="${safeName}" data-media-download="true" data-download-name="${safeName}">İndir</a>` +
+                    `<button type="button" class="media-action-btn" data-video-src="${safeUrl}" data-video-title="${safeName}">${escapeHtml(t('common.expand'))}</button>` +
+                    `<a class="media-download-link" href="${safeUrl}" download="${safeName}" data-media-download="true" data-download-name="${safeName}">${escapeHtml(t('common.download'))}</a>` +
                   `</div>` +
                 `</div>` +
               `</div>`
@@ -4888,11 +4909,11 @@ function renderProjectMediaSection() {
   if (images.length > 0) {
     blocks.push(
       `<div>` +
-        `<h4 class="artifact-section-title">Görseller (${images.length})</h4>` +
+        `<h4 class="artifact-section-title">${escapeHtml(t('media.imagesSection', { count: images.length }))}</h4>` +
         `<div class="media-grid">${images
           .map((img) => {
             const safeUrl = escapeHtml(sanitizeUrl(img.url));
-            const safeName = escapeHtml(img.name || 'Görsel');
+            const safeName = escapeHtml(img.name || t('common.image'));
             const caption = [img.relPath || img.name, formatBytes(img.size)].filter(Boolean).join(' • ');
             return (
               `<div class="media-card">` +
@@ -4938,7 +4959,7 @@ async function loadProjectMedia({ force = false } = {}) {
   } catch (err) {
     if (getActiveWorkspacePath() !== ws) return;
     state.projectMediaItems = [];
-    state.projectMediaError = err.message || 'Proje medyaları alınamadı.';
+    state.projectMediaError = err.message || t('media.projectMediaFailed');
   } finally {
     if (getActiveWorkspacePath() === ws) {
       state.projectMediaLoading = false;
@@ -4976,10 +4997,10 @@ function setTerminalRunningUI(running) {
   state.terminalRunning = running;
   el.terminalRunBtn.hidden = false;
   el.terminalRunBtn.disabled = false;
-  el.terminalRunBtn.textContent = running ? 'Gönder' : 'Çalıştır';
+  el.terminalRunBtn.textContent = running ? t('common.send') : t('common.run');
   el.terminalRunBtn.classList.toggle('is-stdin', running);
   el.terminalInput.classList.toggle('is-stdin', running);
-  el.terminalInput.placeholder = running ? 'Girdi yaz (Enter gönderir)...' : 'Komut yaz...';
+  el.terminalInput.placeholder = running ? t('terminal.stdinPlaceholder') : t('terminal.inputPlaceholder');
   el.terminalStopBtn.hidden = !running;
   el.terminalStopBtn.disabled = !running;
   renderTerminalChips();
@@ -5003,7 +5024,7 @@ function appendTerminalNode(text, cls = '') {
 
 function clearTerminalOutput() {
   state.terminalHasOutput = false;
-  el.terminalOutput.innerHTML = '<span class="term-muted">Çıktı temizlendi.</span>';
+  el.terminalOutput.innerHTML = `<span class="term-muted">${escapeHtml(t('terminal.outputCleared'))}</span>`;
   if (!state.terminalRunning) {
     setTerminalExitBadge('', '');
   }
@@ -5021,13 +5042,13 @@ function pushTerminalHistory(cmd) {
 function renderTerminalChips() {
   if (state.terminalRunning) {
     el.terminalQuickChips.innerHTML = [
-      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="enter" title="Enter gönder">Enter ↵</button>',
-      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="y" title="y + Enter gönder">y</button>',
-      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="n" title="n + Enter gönder">n</button>',
-      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="up" title="Yukarı ok">↑</button>',
-      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="down" title="Aşağı ok">↓</button>',
-      '<button type="button" class="term-chip term-chip-danger" data-term-stdin="ctrlc" title="Ctrl+C (Kes)">Ctrl+C</button>',
-      '<button type="button" class="term-chip term-chip-stdin" data-term-stdin="ctrld" title="Ctrl+D (EOF)">Ctrl+D</button>',
+      `<button type="button" class="term-chip term-chip-stdin" data-term-stdin="enter" title="${escapeHtml(t('terminal.chipEnterTitle'))}">Enter ↵</button>`,
+      `<button type="button" class="term-chip term-chip-stdin" data-term-stdin="y" title="${escapeHtml(t('terminal.chipYTitle'))}">y</button>`,
+      `<button type="button" class="term-chip term-chip-stdin" data-term-stdin="n" title="${escapeHtml(t('terminal.chipNTitle'))}">n</button>`,
+      `<button type="button" class="term-chip term-chip-stdin" data-term-stdin="up" title="${escapeHtml(t('terminal.chipUpTitle'))}">↑</button>`,
+      `<button type="button" class="term-chip term-chip-stdin" data-term-stdin="down" title="${escapeHtml(t('terminal.chipDownTitle'))}">↓</button>`,
+      `<button type="button" class="term-chip term-chip-danger" data-term-stdin="ctrlc" title="${escapeHtml(t('terminal.chipCtrlCTitle'))}">Ctrl+C</button>`,
+      `<button type="button" class="term-chip term-chip-stdin" data-term-stdin="ctrld" title="${escapeHtml(t('terminal.chipCtrlDTitle'))}">Ctrl+D</button>`,
     ].join('');
     return;
   }
@@ -5047,7 +5068,7 @@ function renderTerminalChips() {
     if (seen.has(cmd)) continue;
     seen.add(cmd);
     chips.push(
-      `<button type="button" class="term-chip term-chip-recent" data-term-cmd="${escapeHtml(cmd)}" title="Son komut">${escapeHtml(cmd)}</button>`
+      `<button type="button" class="term-chip term-chip-recent" data-term-cmd="${escapeHtml(cmd)}" title="${escapeHtml(t('terminal.chipRecentTitle'))}">${escapeHtml(cmd)}</button>`
     );
     recentCount++;
     if (recentCount >= 6) break;
@@ -5059,7 +5080,7 @@ function renderTerminalChips() {
 async function sendTerminalInput(input, { newline = true } = {}) {
   const runId = state.terminalRunId;
   if (!state.terminalRunning || !runId) {
-    showToast('Girdi göndermek için çalışan bir komut yok.');
+    showToast(t('terminal.noRunningCmd'));
     return false;
   }
   try {
@@ -5069,7 +5090,7 @@ async function sendTerminalInput(input, { newline = true } = {}) {
       body: JSON.stringify({ runId, input: String(input ?? ''), newline }),
     });
     if (!res.ok) {
-      let msg = 'Girdi gönderilemedi';
+      let msg = t('terminal.stdinFailed');
       try {
         const errBody = await res.json();
         if (errBody?.error) msg = errBody.error;
@@ -5085,7 +5106,7 @@ async function sendTerminalInput(input, { newline = true } = {}) {
     }
     return true;
   } catch {
-    showToast('Terminal girdisi gönderilemedi.');
+    showToast(t('terminal.stdinError'));
     return false;
   }
 }
@@ -5196,9 +5217,9 @@ async function consumeTerminalSSE(response) {
       setTerminalExitBadge(code === 0 ? 'is-ok' : 'is-err', `exit ${code}`);
       appendTerminalNode(`\n[exit ${code}]\n`, code === 0 ? 'term-done-line' : 'term-err-line');
     } else if (eventName === 'error') {
-      const msg = data?.message || 'Terminal hatası';
-      setTerminalExitBadge('is-err', 'hata');
-      appendTerminalNode(`\n[Hata] ${msg}\n`, 'term-err-line');
+      const msg = data?.message || t('terminal.error');
+      setTerminalExitBadge('is-err', t('terminal.badgeError'));
+      appendTerminalNode(`\n${t('terminal.errorPrefix')} ${msg}\n`, 'term-err-line');
     }
   };
 
@@ -5251,7 +5272,7 @@ async function attachTerminalStream(runId, offset = 0) {
       return;
     }
     if (!response.ok || !response.body) {
-      throw new Error(`Akışa yeniden bağlanılamadı (${response.status})`);
+      throw new Error(t('terminal.reconnectFailed', { status: response.status }));
     }
 
     const result = await consumeTerminalSSE(response);
@@ -5266,7 +5287,7 @@ async function attachTerminalStream(runId, offset = 0) {
     state.terminalStreamAttached = false;
     if (receivedDone || fatalNotFound || state.terminalStoppedByUser) {
       if (fatalNotFound && !state.terminalStoppedByUser) {
-        setTerminalExitBadge('is-ok', 'bitti');
+        setTerminalExitBadge('is-ok', t('terminal.badgeDone'));
       }
       if (!state.terminalStoppedByUser) {
         finishTerminalSessionUI();
@@ -5316,7 +5337,7 @@ async function resumeTerminalIfNeeded() {
         appendTerminalNode(`$ ${data.command}\n`, 'term-cmd-line');
       }
       setTerminalRunningUI(true);
-      setTerminalExitBadge('is-running', 'çalışıyor');
+      setTerminalExitBadge('is-running', t('terminal.badgeRunning'));
       saveActiveTerminalSession();
       attachTerminalStream(data.runId, startOffset);
     } else if (isSameSaved) {
@@ -5354,18 +5375,18 @@ async function stopTerminalCommand() {
     }
   }
   finishTerminalSessionUI();
-  setTerminalExitBadge('is-err', 'durduruldu');
-  appendTerminalNode('\n[Durduruldu]\n', 'term-err-line');
+  setTerminalExitBadge('is-err', t('terminal.badgeStopped'));
+  appendTerminalNode(t('terminal.stoppedLog'), 'term-err-line');
 }
 
 async function runTerminalCommand(rawCommand) {
   if (state.terminalRunning) {
-    showToast('Önce çalışan komutu durdur.');
+    showToast(t('terminal.stopFirst'));
     return;
   }
   const ws = getActiveWorkspacePath();
   if (!ws) {
-    showToast('Terminal için önce bir proje seç.');
+    showToast(t('terminal.selectProjectFirst'));
     return;
   }
 
@@ -5387,7 +5408,7 @@ async function runTerminalCommand(rawCommand) {
   state.terminalCommand = command;
   state.terminalWorkspace = ws;
   setTerminalRunningUI(true);
-  setTerminalExitBadge('is-running', 'çalışıyor');
+  setTerminalExitBadge('is-running', t('terminal.badgeRunning'));
 
   let receivedDone = false;
   let startupError = false;
@@ -5405,7 +5426,7 @@ async function runTerminalCommand(rawCommand) {
 
     if (!response.ok || !response.body) {
       startupError = true;
-      let msg = `Komut başlatılamadı (${response.status})`;
+      let msg = t('terminal.startFailed', { status: response.status });
       try {
         const errBody = await response.json();
         if (errBody?.error || errBody?.message) msg = errBody.error || errBody.message;
@@ -5422,8 +5443,8 @@ async function runTerminalCommand(rawCommand) {
       return;
     }
     if (startupError || !state.terminalRunId) {
-      setTerminalExitBadge('is-err', 'hata');
-      appendTerminalNode(`\n[Hata] ${err.message || 'Bağlantı kesildi'}\n`, 'term-err-line');
+      setTerminalExitBadge('is-err', t('terminal.badgeError'));
+      appendTerminalNode(`\n${t('terminal.errorPrefix')} ${err.message || t('common.connectionLost')}\n`, 'term-err-line');
     }
     // If we already have a runId and the stream dropped (e.g. iOS app switch),
     // keep the interactive input UI open and reconnect automatically!
@@ -5519,15 +5540,15 @@ function closeSettings() {
 function openLightbox(src, title) {
   const safeSrc = sanitizeUrl(src);
   if (!safeSrc || safeSrc === '#') {
-    showToast('Görsel açılamadı');
+    showToast(t('modal.imageOpenFailed'));
     return;
   }
   el.lightboxImg.src = safeSrc;
-  el.lightboxImg.alt = title || 'Görsel';
-  el.lightboxTitle.textContent = title || 'Görsel';
+  el.lightboxImg.alt = title || t('common.image');
+  el.lightboxTitle.textContent = title || t('common.image');
   el.lightboxDownload.href = safeSrc;
-  el.lightboxDownload.setAttribute('download', title || 'gorsel.png');
-  el.lightboxDownload.dataset.downloadName = title || 'gorsel.png';
+  el.lightboxDownload.setAttribute('download', title || 'image.png');
+  el.lightboxDownload.dataset.downloadName = title || 'image.png';
   el.lightbox.hidden = false;
 }
 
@@ -5539,10 +5560,10 @@ function closeLightbox() {
 function openVideoModal(src, title) {
   const safeSrc = sanitizeUrl(src);
   if (!safeSrc || safeSrc === '#') {
-    showToast('Video açılamadı');
+    showToast(t('modal.videoOpenFailed'));
     return;
   }
-  el.videoModalTitle.textContent = title || 'Video';
+  el.videoModalTitle.textContent = title || t('common.video');
   el.videoModalDownload.href = safeSrc;
   el.videoModalDownload.setAttribute('download', title || 'video.mp4');
   el.videoModalDownload.dataset.downloadName = title || 'video.mp4';
@@ -5555,19 +5576,19 @@ let activeMediaDownload = false;
 async function downloadMediaInPlace(rawUrl, preferredName) {
   const safeUrl = sanitizeUrl(rawUrl);
   if (!safeUrl || safeUrl === '#') {
-    showToast('İndirilecek dosya bulunamadı');
+    showToast(t('modal.downloadMissing'));
     return;
   }
   if (activeMediaDownload) {
-    showToast('İndirme zaten devam ediyor...');
+    showToast(t('modal.downloadInProgress'));
     return;
   }
   activeMediaDownload = true;
   const fallbackName =
     (preferredName && String(preferredName).trim()) ||
     basename(extractPathFromApiMediaUrl(safeUrl) || safeUrl.split('?')[0]) ||
-    'dosya';
-  showToast(`Hazırlanıyor: ${fallbackName}`);
+    'file';
+  showToast(t('modal.downloadPreparing', { name: fallbackName }));
 
   try {
     const res = await fetch(safeUrl, { credentials: 'same-origin' });
@@ -5577,7 +5598,7 @@ async function downloadMediaInPlace(rawUrl, preferredName) {
     const blob = await res.blob();
     const mimeType = blob.type || 'application/octet-stream';
 
-    // Native iOS/mobile Share Sheet ("Görüntüyü/Videoyu/Dosyalara Kaydet") keeps user inside ZeroG PWA
+    // Native iOS/mobile Share Sheet keeps user inside ZeroG PWA
     if (typeof navigator.share === 'function' && typeof File === 'function') {
       try {
         const shareFile = new File([blob], fallbackName, { type: mimeType });
@@ -5605,9 +5626,9 @@ async function downloadMediaInPlace(rawUrl, preferredName) {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
-    showToast(`İndirildi: ${fallbackName}`);
+    showToast(t('modal.downloaded', { name: fallbackName }));
   } catch (err) {
-    showToast(`İndirme hatası: ${err.message}`);
+    showToast(t('modal.downloadError', { message: err.message }));
   } finally {
     activeMediaDownload = false;
   }
@@ -5627,17 +5648,17 @@ function closeVideoModal() {
 async function openDocModal(url, title, localPath = '') {
   const safeUrl = sanitizeUrl(url);
   if (!safeUrl || safeUrl === '#') {
-    showToast('Dosya açılamadı');
+    showToast(t('modal.fileOpenFailed'));
     return;
   }
 
   const effectivePath = localPath || extractPathFromApiMediaUrl(safeUrl) || title || '';
   const ext = getLowerExt(effectivePath);
-  const displayTitle = title || basename(effectivePath) || 'Belge';
+  const displayTitle = title || basename(effectivePath) || t('common.document');
 
   state.docModalRawContent = '';
   el.docModalCopyBtn.hidden = true;
-  el.docModalCopyBtn.textContent = 'Kopyala';
+  el.docModalCopyBtn.textContent = t('common.copy');
   el.docModalCopyBtn.classList.remove('copied');
   el.docModalTitle.textContent = displayTitle;
   el.docModalOpen.href = safeUrl;
@@ -5647,28 +5668,28 @@ async function openDocModal(url, title, localPath = '') {
     el.docModalBody.innerHTML =
       `<div class="binary-preview-box">` +
         `<audio controls preload="metadata" src="${escapeHtml(safeUrl)}" style="width:100%"></audio>` +
-        `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Dosyayı Aç / İndir</a>` +
+        `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('common.openOrDownloadFile'))}</a>` +
       `</div>`;
     el.docModal.hidden = false;
     return;
   }
 
   if (LOCAL_BINARY_EXTS.has(ext)) {
-    const label = ext === '.pdf' ? 'PDF belgesi' : 'İkili (binary) dosya';
+    const label = ext === '.pdf' ? t('modal.pdfLabel') : t('modal.binaryLabel');
     el.docModalBody.innerHTML =
       `<div class="binary-preview-box">` +
-        `<div>${label} metin olarak önizlenemiyor.</div>` +
-        `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Dosyayı Aç / İndir</a>` +
+        `<div>${escapeHtml(t('modal.cannotPreviewText', { label }))}</div>` +
+        `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('common.openOrDownloadFile'))}</a>` +
       `</div>`;
     el.docModal.hidden = false;
     return;
   }
 
-  el.docModalBody.innerHTML = '<div class="list-placeholder">Yükleniyor...</div>';
+  el.docModalBody.innerHTML = `<div class="list-placeholder">${escapeHtml(t('common.loading'))}</div>`;
   el.docModal.hidden = false;
   try {
     const res = await fetch(safeUrl);
-    if (!res.ok) throw new Error(`Dosya okunamadı (${res.status})`);
+    if (!res.ok) throw new Error(t('modal.fileReadFailed', { status: res.status }));
     const contentType = String(res.headers.get('content-type') || '').toLowerCase();
 
     if (contentType.startsWith('image/')) {
@@ -5685,15 +5706,15 @@ async function openDocModal(url, title, localPath = '') {
       el.docModalBody.innerHTML =
         `<div class="binary-preview-box">` +
           `<audio controls preload="metadata" src="${escapeHtml(safeUrl)}" style="width:100%"></audio>` +
-          `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Dosyayı Aç / İndir</a>` +
+          `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('common.openOrDownloadFile'))}</a>` +
         `</div>`;
       return;
     }
     if (contentType.startsWith('application/pdf')) {
       el.docModalBody.innerHTML =
         `<div class="binary-preview-box">` +
-          `<div>PDF belgesi metin olarak önizlenemiyor.</div>` +
-          `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">PDF'yi Aç / İndir</a>` +
+          `<div>${escapeHtml(t('modal.pdfCannotPreview'))}</div>` +
+          `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('common.openOrDownloadPdf'))}</a>` +
         `</div>`;
       return;
     }
@@ -5702,8 +5723,8 @@ async function openDocModal(url, title, localPath = '') {
     if (text.slice(0, 4096).includes('\u0000')) {
       el.docModalBody.innerHTML =
         `<div class="binary-preview-box">` +
-          `<div>İkili (binary) dosya metin olarak önizlenemiyor.</div>` +
-          `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Dosyayı Aç / İndir</a>` +
+          `<div>${escapeHtml(t('modal.binaryCannotPreview'))}</div>` +
+          `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('common.openOrDownloadFile'))}</a>` +
         `</div>`;
       return;
     }
@@ -5715,7 +5736,7 @@ async function openDocModal(url, title, localPath = '') {
     el.docModalCopyBtn.hidden = false;
 
     const truncBanner = truncated
-      ? '<div class="code-viewer-banner">Dosya büyük olduğu için ilk 300 KB gösteriliyor.</div>'
+      ? `<div class="code-viewer-banner">${escapeHtml(t('modal.truncated300'))}</div>`
       : '';
     const isMarkdown = ext === '.md' || ext === '.markdown' || contentType.includes('text/markdown');
     if (isMarkdown) {
@@ -5732,13 +5753,13 @@ async function openDocModal(url, title, localPath = '') {
 async function openProjectFileModal(workspace, entry) {
   state.docModalRawContent = '';
   el.docModalCopyBtn.hidden = true;
-  el.docModalCopyBtn.textContent = 'Kopyala';
+  el.docModalCopyBtn.textContent = t('common.copy');
   el.docModalCopyBtn.classList.remove('copied');
-  el.docModalTitle.textContent = entry.path || entry.name || 'Dosya';
+  el.docModalTitle.textContent = entry.path || entry.name || t('common.file');
   const fallbackUrl = sanitizeUrl(entry.url || '');
   el.docModalOpen.href = fallbackUrl;
   el.docModalOpen.hidden = fallbackUrl === '#';
-  el.docModalBody.innerHTML = '<div class="list-placeholder">Dosya yükleniyor...</div>';
+  el.docModalBody.innerHTML = `<div class="list-placeholder">${escapeHtml(t('modal.fileLoading'))}</div>`;
   el.docModal.hidden = false;
 
   try {
@@ -5751,9 +5772,9 @@ async function openProjectFileModal(workspace, entry) {
     if (data?.binary) {
       el.docModalBody.innerHTML =
         `<div class="binary-preview-box">` +
-          `<div>İkili (binary) dosya metin olarak önizlenemiyor${data.size ? ` (${formatBytes(data.size)})` : ''}.</div>` +
+          `<div>${escapeHtml(t('modal.binaryCannotPreviewSize', { size: data.size ? ` (${formatBytes(data.size)})` : '' }))}</div>` +
           (safeUrl !== '#'
-            ? `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Dosyayı Aç / İndir</a>`
+            ? `<a class="btn-primary" style="display:inline-flex;align-items:center;text-decoration:none" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('common.openOrDownloadFile'))}</a>`
             : '') +
         `</div>`;
       return;
@@ -5764,7 +5785,7 @@ async function openProjectFileModal(workspace, entry) {
     el.docModalCopyBtn.hidden = false;
 
     const truncBanner = data?.truncated
-      ? '<div class="code-viewer-banner">Dosya büyük olduğu için ilk 200 KB gösteriliyor.</div>'
+      ? `<div class="code-viewer-banner">${escapeHtml(t('modal.truncated200'))}</div>`
       : '';
 
     if (data?.kind === 'markdown' || entry.kind === 'markdown') {
@@ -5797,14 +5818,16 @@ function setNewProjectError(msg) {
 
 function updateNewProjectPreview() {
   const val = el.newProjectNameInput.value.trim();
-  el.newProjectPathPreview.textContent = `~/projects/apps/${val || '<ad>'}`;
+  el.newProjectPathPreview.textContent = t('newProject.pathPreview', {
+    name: val || t('newProject.namePlaceholderToken'),
+  });
   setNewProjectError('');
 }
 
 function localizeProjectError(status, rawMsg) {
   const lower = String(rawMsg || '').toLowerCase();
   if (status === 409 || lower.includes('already exists') || lower.includes('exists')) {
-    return 'Bu isimde bir proje zaten mevcut.';
+    return t('newProject.existsError');
   }
   if (
     status === 400 ||
@@ -5812,9 +5835,9 @@ function localizeProjectError(status, rawMsg) {
     lower.includes('required') ||
     lower.includes('empty')
   ) {
-    return 'Geçersiz proje adı. Sadece harf, rakam, tire (-), alt çizgi (_) ve nokta (.) kullanabilirsin.';
+    return t('newProject.invalidNameError');
   }
-  return rawMsg || 'Proje oluşturulamadı. Lütfen tekrar dene.';
+  return rawMsg || t('newProject.createFailed');
 }
 
 function openNewProjectModal() {
@@ -5839,7 +5862,7 @@ async function handleCreateProjectSubmit(e) {
 
   const name = el.newProjectNameInput.value.trim();
   if (!name) {
-    setNewProjectError('Lütfen bir proje adı gir.');
+    setNewProjectError(t('newProject.emptyNameError'));
     el.newProjectNameInput.focus();
     return;
   }
@@ -5850,9 +5873,7 @@ async function handleCreateProjectSubmit(e) {
     /[/\\]/.test(name) ||
     !/^[a-zA-Z0-9._-]+$/.test(name)
   ) {
-    setNewProjectError(
-      'Geçersiz proje adı. Sadece harf, rakam, tire (-), alt çizgi (_) ve nokta (.) kullanabilirsin.'
-    );
+    setNewProjectError(t('newProject.invalidNameError'));
     el.newProjectNameInput.focus();
     return;
   }
@@ -5860,7 +5881,7 @@ async function handleCreateProjectSubmit(e) {
   state.isCreatingProject = true;
   el.newProjectSubmitBtn.disabled = true;
   el.newProjectCancelBtn.disabled = true;
-  el.newProjectSubmitBtn.textContent = 'Oluşturuluyor...';
+  el.newProjectSubmitBtn.textContent = t('common.creating');
   setNewProjectError('');
 
   try {
@@ -5906,14 +5927,14 @@ async function handleCreateProjectSubmit(e) {
     }
     renderWorkspaceSelect();
     startNewChat();
-    showToast(`Proje oluşturuldu: ${createdName}`);
+    showToast(t('newProject.createdToast', { name: createdName }));
   } catch (err) {
-    setNewProjectError(err?.message || 'Sunucuya ulaşılamadı. Lütfen tekrar dene.');
+    setNewProjectError(err?.message || t('newProject.serverUnreachable'));
   } finally {
     state.isCreatingProject = false;
     el.newProjectSubmitBtn.disabled = false;
     el.newProjectCancelBtn.disabled = false;
-    el.newProjectSubmitBtn.textContent = 'Oluştur';
+    el.newProjectSubmitBtn.textContent = t('common.create');
   }
 }
 
@@ -6094,7 +6115,7 @@ function bindEvents() {
         else if (state.rightPanelTab === 'media') loadProjectMedia(nextWs);
         else if (state.rightPanelTab === 'git') refreshGitStatus({ renderSheet: true });
       }
-      if (nextWs) showToast(`Proje: ${basename(nextWs)}`);
+      if (nextWs) showToast(t('panel.projectToast', { name: basename(nextWs) }));
     });
   }
 
@@ -6109,7 +6130,7 @@ function bindEvents() {
   el.filesUpBtn.addEventListener('click', navigateFilesUp);
   el.filesRefreshBtn.addEventListener('click', () => {
     loadFiles(state.filesPath, { force: true });
-    showToast('Dosyalar yenilendi');
+    showToast(t('files.refreshed'));
   });
   el.filesBreadcrumb.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-files-path]');
@@ -6129,13 +6150,13 @@ function bindEvents() {
   el.mediaRefreshBtn.addEventListener('click', () => {
     renderArtifactsSheet(state.activeConversation);
     loadProjectMedia({ force: true });
-    showToast('Medyalar yenilendi');
+    showToast(t('media.refreshed'));
   });
 
   // Tab 3: Git
   el.gitRefreshBtn.addEventListener('click', () => {
     refreshGitStatus({ renderSheet: true });
-    showToast('Git durumu yenilendi');
+    showToast(t('git.refreshed'));
   });
   el.gitContent.addEventListener('click', (e) => {
     const headerBtn = e.target.closest('.git-file-header');
@@ -6284,16 +6305,16 @@ function bindEvents() {
       if (ok) {
         setHandoffModalStatus(true);
         el.handoffCopyBtn.classList.add('is-copied');
-        el.handoffCopyBtn.textContent = '✓ Kopyalandı';
-        showToast("📋 Masaüstü için kopyalandı — Mac'te Cmd+V ile yapıştır");
+        el.handoffCopyBtn.textContent = t('handoff.copiedBtn');
+        showToast(t('handoff.copiedToast'));
         setTimeout(() => {
           if (el.handoffCopyBtn) {
             el.handoffCopyBtn.classList.remove('is-copied');
-            el.handoffCopyBtn.textContent = '📋 Tekrar Kopyala';
+            el.handoffCopyBtn.textContent = t('handoff.copyAgain');
           }
         }, 1800);
       } else {
-        showToast('Metni seçip manuel kopyalayabilirsin');
+        showToast(t('handoff.manualCopyToast'));
       }
     });
   }
@@ -6396,6 +6417,17 @@ function bindEvents() {
     }
   });
 
+  if (el.langSelector) {
+    el.langSelector.addEventListener('click', (e) => {
+      const btn = e.target.closest('.mode-pill');
+      if (!btn || !btn.dataset.lang) return;
+      const next = btn.dataset.lang;
+      if (next === getLang()) return;
+      setLang(next);
+      refreshLocalizedUI();
+    });
+  }
+
   el.settingsBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleSettings();
@@ -6441,7 +6473,7 @@ function bindEvents() {
     loadWorkspaces();
     loadConversations();
     checkHealth();
-    showToast('Projeler yenilendi');
+    showToast(t('drawer.projectsRefreshed'));
   });
 
   el.searchInput.addEventListener('input', () => {
@@ -6519,7 +6551,7 @@ function bindEvents() {
       e._mediaHandled = true;
       const kind = localLink.dataset.localKind;
       const mediaUrl = localLink.dataset.mediaUrl || localLink.getAttribute('href') || '';
-      const title = localLink.dataset.mediaTitle || localLink.textContent?.trim() || 'Dosya';
+      const title = localLink.dataset.mediaTitle || localLink.textContent?.trim() || t('common.file');
       const localPath = localLink.dataset.localPath || '';
       if (kind === 'image') {
         openLightbox(mediaUrl, title);
@@ -6591,7 +6623,7 @@ function bindEvents() {
       updateTopbarForConversation(null);
       syncRightPanelForWorkspace();
     }
-    showToast('Proje seçildi');
+    showToast(t('settings.projectSelected'));
   });
 
   // Quick prompt chips
@@ -6646,14 +6678,14 @@ function bindEvents() {
       if (typeof code === 'string') {
         try {
           await navigator.clipboard.writeText(code);
-          copyBtn.textContent = 'Kopyalandı';
+          copyBtn.textContent = t('common.copied');
           copyBtn.classList.add('copied');
           setTimeout(() => {
-            copyBtn.textContent = 'Kopyala';
+            copyBtn.textContent = t('common.copy');
             copyBtn.classList.remove('copied');
           }, 1600);
         } catch {
-          showToast('Kopyalama desteklenmiyor');
+          showToast(t('common.copyUnsupported'));
         }
       }
       return;
@@ -6680,14 +6712,14 @@ function bindEvents() {
     if (!state.docModalRawContent) return;
     try {
       await navigator.clipboard.writeText(state.docModalRawContent);
-      el.docModalCopyBtn.textContent = 'Kopyalandı';
+      el.docModalCopyBtn.textContent = t('common.copied');
       el.docModalCopyBtn.classList.add('copied');
       setTimeout(() => {
-        el.docModalCopyBtn.textContent = 'Kopyala';
+        el.docModalCopyBtn.textContent = t('common.copy');
         el.docModalCopyBtn.classList.remove('copied');
       }, 1600);
     } catch {
-      showToast('Kopyalama desteklenmiyor');
+      showToast(t('common.copyUnsupported'));
     }
   });
 
@@ -6778,9 +6810,69 @@ function bindEvents() {
   });
 }
 
+/* ---------------- Language Switcher & Refresh ---------------- */
+
+function renderLangSelector() {
+  if (!el.langSelector) return;
+  const current = getLang();
+  for (const btn of el.langSelector.querySelectorAll('.mode-pill')) {
+    const active = btn.dataset.lang === current;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  }
+}
+
+function refreshLocalizedUI() {
+  renderLangSelector();
+  renderModelSelect();
+  renderWorkspaceSelect();
+  renderActiveConfigPills();
+  renderConversationList();
+  updateTopbarForConversation(state.activeConversation);
+  setStreamingUI(state.isStreaming);
+  renderQueueBar();
+  renderAttachmentBar();
+  if (state.slashMenuOpen) {
+    renderSlashMenu(el.promptInput.value.startsWith('/') ? el.promptInput.value : '');
+  }
+  if (state.modelPickerOpen) {
+    renderModelPicker();
+  }
+  updatePushUI({
+    hint:
+      !state.pushSupported
+        ? isIosDevice() && !isStandaloneMode()
+          ? t('push.iosHint')
+          : t('push.browserUnsupported')
+        : '',
+  });
+  checkHealth();
+  renderFilesTab();
+  renderArtifactsSheet(state.activeConversation);
+  renderProjectMediaSection();
+  renderGitSheet();
+  setTerminalRunningUI(state.terminalRunning);
+  if (!state.terminalHasOutput) {
+    el.terminalOutput.innerHTML = `<span class="term-muted">${escapeHtml(t('terminal.placeholderOutput'))}</span>`;
+  }
+  if (state.activeConversation && Array.isArray(state.activeConversation.messages) && !state.isStreaming) {
+    const anchor = captureScrollAnchor();
+    renderMessages(state.activeConversation.messages, { hasMore: state.hasMoreMessages });
+    if (anchor) restoreScrollAnchor(anchor);
+  }
+  if (el.usageModal && !el.usageModal.hidden) {
+    loadUsageStats();
+  }
+  if (el.newProjectModal && !el.newProjectModal.hidden) {
+    updateNewProjectPreview();
+  }
+}
+
 /* ---------------- Init ---------------- */
 
 async function init() {
+  i18n.applyDomTranslations();
+  renderLangSelector();
   setupIosViewportFix();
   setupSwipeGestures();
   renderModeSelector();

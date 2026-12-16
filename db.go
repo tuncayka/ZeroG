@@ -93,7 +93,14 @@ func setCustomTitle(id string, rawTitle string) (string, bool, error) {
 
 var validWorkspaceNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`)
 
-const desktopContinuePrefix = "[Önceki masaüstü sohbetinden devam ediyorsun"
+const (
+	desktopContinuePrefix       = "[Previous desktop conversation summary"
+	desktopContinuePrefixLegacy = "[Önceki masaüstü sohbetinden devam ediyorsun"
+)
+
+func hasDesktopContinuePrefix(s string) bool {
+	return strings.HasPrefix(s, desktopContinuePrefix) || strings.HasPrefix(s, desktopContinuePrefixLegacy)
+}
 
 var hiddenSmokeTestPrompts = map[string]bool{
 	"reply with only: ok":            true,
@@ -122,7 +129,7 @@ func shouldHideConversation(c ConversationSummary, hiddenCLIIDs map[string]bool)
 	}
 	title := strings.TrimSpace(c.Title)
 	preview := strings.TrimSpace(c.Preview)
-	if strings.HasPrefix(title, desktopContinuePrefix) || strings.HasPrefix(preview, desktopContinuePrefix) {
+	if hasDesktopContinuePrefix(title) || hasDesktopContinuePrefix(preview) {
 		return true
 	}
 	if title == "" && hiddenSmokeTestPrompts[strings.ToLower(preview)] {
@@ -605,32 +612,32 @@ LIMIT 2000;`
 func createWorkspace(rawName string) (WorkspaceInfo, int, string) {
 	name := strings.TrimSpace(rawName)
 	if !validWorkspaceNameRe.MatchString(name) || strings.Contains(name, "..") {
-		return WorkspaceInfo{}, 400, "Geçersiz proje adı. Harf veya rakamla başlamalı ve yalnızca harf, rakam, '.', '_' veya '-' içermelidir."
+		return WorkspaceInfo{}, 400, "Invalid project name. Must start with a letter or digit and contain only letters, digits, '.', '_', or '-'."
 	}
 
 	absBase, err := filepath.Abs(projectsAppsDir)
 	if err != nil {
-		return WorkspaceInfo{}, 500, "Proje dizini çözümlenemedi"
+		return WorkspaceInfo{}, 500, "Failed to resolve projects directory"
 	}
 	baseInfo, err := os.Stat(absBase)
 	if err != nil || !baseInfo.IsDir() {
-		return WorkspaceInfo{}, 500, "Proje kök dizini bulunamadı"
+		return WorkspaceInfo{}, 500, "Projects root directory not found"
 	}
 
 	targetPath, err := filepath.Abs(filepath.Join(absBase, name))
 	if err != nil || targetPath == absBase || filepath.Dir(targetPath) != absBase || filepath.Base(targetPath) != name {
-		return WorkspaceInfo{}, 400, "Geçersiz proje yolu"
+		return WorkspaceInfo{}, 400, "Invalid project path"
 	}
 
 	if _, err := os.Lstat(targetPath); err == nil {
-		return WorkspaceInfo{}, 409, "Bu isimde bir proje zaten var"
+		return WorkspaceInfo{}, 409, "A project with this name already exists"
 	}
 
 	if err := os.Mkdir(targetPath, 0o755); err != nil {
 		if os.IsExist(err) {
-			return WorkspaceInfo{}, 409, "Bu isimde bir proje zaten var"
+			return WorkspaceInfo{}, 409, "A project with this name already exists"
 		}
-		return WorkspaceInfo{}, 500, fmt.Sprintf("Proje oluşturulamadı: %v", err)
+		return WorkspaceInfo{}, 500, fmt.Sprintf("Failed to create project: %v", err)
 	}
 
 	return WorkspaceInfo{Name: name, Path: targetPath}, 201, ""

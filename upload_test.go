@@ -27,17 +27,17 @@ func TestBuildAttachmentPromptPrefix(t *testing.T) {
 
 	t.Run("small image uses normal inspect prefix", func(t *testing.T) {
 		got := buildAttachmentPromptPrefix([]string{smallImg})
-		if !strings.Contains(got, "incele: "+smallImg) {
+		if !strings.Contains(got, "inspect: "+smallImg) {
 			t.Fatalf("unexpected prefix: %q", got)
 		}
-		if strings.Contains(got, "read_file ile açma") {
+		if strings.Contains(got, "do not open these files directly with read_file") {
 			t.Fatalf("small image should not trigger heavy guard: %q", got)
 		}
 	})
 
 	t.Run("video triggers read_file guard", func(t *testing.T) {
 		got := buildAttachmentPromptPrefix([]string{videoFile})
-		if !strings.Contains(got, "read_file ile açma") {
+		if !strings.Contains(got, "do not open these files directly with read_file") {
 			t.Fatalf("expected heavy media guard for video, got %q", got)
 		}
 		if !strings.Contains(got, videoFile) {
@@ -47,17 +47,17 @@ func TestBuildAttachmentPromptPrefix(t *testing.T) {
 
 	t.Run("large file over 2MB triggers read_file guard", func(t *testing.T) {
 		got := buildAttachmentPromptPrefix([]string{largePDF})
-		if !strings.Contains(got, "read_file ile açma") || !strings.Contains(got, "3.0 MB") {
+		if !strings.Contains(got, "do not open these files directly with read_file") || !strings.Contains(got, "3.0 MB") {
 			t.Fatalf("expected heavy guard with size for large PDF, got %q", got)
 		}
 	})
 
 	t.Run("mixed attachments emit both blocks", func(t *testing.T) {
 		got := buildAttachmentPromptPrefix([]string{smallImg, videoFile})
-		if !strings.Contains(got, "incele: "+smallImg) {
+		if !strings.Contains(got, "inspect: "+smallImg) {
 			t.Fatalf("missing safe inspect block: %q", got)
 		}
-		if !strings.Contains(got, "read_file ile açma") || !strings.Contains(got, videoFile) {
+		if !strings.Contains(got, "do not open these files directly with read_file") || !strings.Contains(got, videoFile) {
 			t.Fatalf("missing heavy guard block: %q", got)
 		}
 	})

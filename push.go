@@ -549,7 +549,7 @@ func handlePushTest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 		return
 	}
-	sent, errs := sendPushToAll("ZeroG", "Bildirimler aktif!")
+	sent, errs := sendPushToAll("ZeroG", "Notifications are active!")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":     true,
 		"sent":   sent,

@@ -10,7 +10,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('push', (event) => {
   let title = 'ZeroG';
-  let body = 'Yeni bildirim';
+  let body = 'New notification';
   let url = '/';
   let conversationId = '';
 

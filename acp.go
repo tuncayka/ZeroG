@@ -238,9 +238,9 @@ func buildPendingPermission(rawParams json.RawMessage) *PendingPermission {
 
 	if title == "" {
 		if command != "" {
-			title = "Komut çalıştırma izni"
+			title = "Command execution permission"
 		} else {
-			title = "İşlem izni gerekli"
+			title = "Permission required"
 		}
 	}
 
@@ -294,12 +294,12 @@ func handleChatJobPermission(w http.ResponseWriter, r *http.Request, jobID strin
 	entry, ok := chatJobs[jobID]
 	if !ok || entry.job.PendingPermission == nil || entry.pendingPermCh == nil {
 		jobsMu.Unlock()
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Aktif onay isteği bulunamadı"})
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "No active permission request found"})
 		return
 	}
 	if req.RequestID != "" && entry.pendingPermID != "" && req.RequestID != entry.pendingPermID {
 		jobsMu.Unlock()
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "Onay isteği güncellenmiş"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "Permission request has been updated"})
 		return
 	}
 	ch := entry.pendingPermCh
@@ -670,7 +670,7 @@ func runACPChatJob(
 		entry.job.PendingPermission = perm
 		entry.pendingPermCh = respCh
 		entry.pendingPermID = perm.RequestID
-		entry.job.ActiveTool = "Onay bekleniyor: " + perm.Title
+		entry.job.ActiveTool = "Waiting for approval: " + perm.Title
 		entry.job.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		cid := entry.job.ConversationID
 		jobsMu.Unlock()
@@ -679,7 +679,7 @@ func runACPChatJob(
 		if perm.Command != "" {
 			pushBody = perm.Title + " — " + perm.Command
 		}
-		go sendPushToAll("ZeroG — Onay Gerekli", formatPushPreview(pushBody, false), cid)
+		go sendPushToAll("ZeroG — Permission Required", formatPushPreview(pushBody, false), cid)
 
 		select {
 		case optID, ok := <-respCh:
@@ -740,7 +740,7 @@ func runACPChatJob(
 	failJob := func(errMsg string) {
 		errMsg = strings.TrimSpace(errMsg)
 		if errMsg == "" {
-			errMsg = "ACP isteği başarısız oldu"
+			errMsg = "ACP request failed"
 		}
 		now := time.Now().UTC()
 		nowStr := now.Format(time.RFC3339)
@@ -815,7 +815,7 @@ func runACPChatJob(
 	}, nil)
 	if err != nil {
 		if jobCtx.Err() == context.DeadlineExceeded {
-			failJob("İşlem 15 dakikalık zaman aşımına ulaştı.")
+			failJob("Request timed out after 15 minutes.")
 			return
 		}
 		stderrStr := strings.TrimSpace(stripANSI(stderrBuf.String()))
@@ -897,7 +897,7 @@ func runACPChatJob(
 		sid = resumeID
 	}
 	if sid == "" {
-		failJob("ACP oturum kimliği (sessionId) alınamadı")
+		failJob("Failed to obtain ACP session ID")
 		return
 	}
 	recordSessionID(sid)
@@ -965,7 +965,7 @@ func runACPChatJob(
 
 	if err != nil {
 		if jobCtx.Err() == context.DeadlineExceeded {
-			failJob("İşlem 15 dakikalık zaman aşımına ulaştı.")
+			failJob("Request timed out after 15 minutes.")
 			return
 		}
 		jobsMu.Lock()
