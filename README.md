@@ -16,16 +16,18 @@
 
 ### Sol Menü & Proje Yönetimi
 * **Proje Bazlı Sol Menü:** Yalnızca `~/projects/apps/` altındaki gerçek projelerini ve onlara ait mevcut Antigravity sohbetlerini açılır-kapanır başlıklar altında listeler; en son aktif sohbet her zaman en üstte görünür ve test/gölge/Görev-Hedef kayıtları otomatik filtrelenir.
-* **+ Yeni Proje:** Doğrudan telefondan `~/projects/apps/<proje_adi>` klasörü oluşturup yeni sohbet başlatabilirsin.
+* **+ Yeni Proje & Başlık Düzenleme:** Doğrudan telefondan `~/projects/apps/<proje_adi>` klasörü oluşturup yeni sohbet başlatabilir, sohbet başlıklarını mobilden yeniden adlandırabilirsin.
 * **Hızlı Geçmiş & Arama:** Binlerce mesajlı büyük sohbetleri son 80 mesajla anında açar; üstteki **"↑ Daha eski mesajları yükle"** butonuyla geçmişi adım adım yükler.
 
 ### Akıcı Mobil Sohbet & Arka Plan Yürütme
 * **Doğrudan Antigravity Masaüstü Senkronu (ACP):** Resmi `agy acp --app-data-dir antigravity` (Agent Client Protocol) üzerinden konuşarak mobilde yazdığın mesajları doğrudan orijinal Antigravity Masaüstü oturumlarıyla senkronize eder.
+* **Etkileşimli Mobil İzin Onayları:** Ajan onay gerektiren bir işlem istediğinde mobilde anlık **İzin Ver / Reddet** kartı ve Push bildirimi çıkar.
 * **Kesintisiz Arka Plan İşleri (`ChatJob`):** Mesaj gönderdiğinde ajan arka planda bağımsız olarak çalışır. iPhone ekranını kilitleyip başka uygulamaya geçsen bile işlem kesilmez; geri döndüğünde canlı akışa otomatik bağlanır.
+* **Mesaj Alt Çubuğu & Hata Kurtarma:** Her kullanıcı ve model mesajının altında **tarih/saat**, tek dokunuşla **Kopyala** (ve kullanıcı mesajlarında **Kutuya Al**), başarısız olan mesajlarda ise **↻ Tekrar Dene** butonu bulunur.
 * **Mesaj Kuyruğu & Masaüstü Devir:** Ajan çalışırken yeni mesaj sıraya alınabilir (**Şimdi Gönder** seçeneğiyle) ve sohbet bağlamı masaüstüne devredilebilir.
 * **Aktif Model, Effort ve Mod Kontrolü:** Yazma kutusunun üzerinde gerçek seçili **Model** (tek dokunuşla model seçici), senkron **Effort** (`Low` / `Med` / `High` / `XHigh`), **Mod** (`Auto` / `Plan` / `Accept Edits`) ve hızlı **`/` komut menüsü** (`/plan`, `/swarm`, `/grill-me`, `/compact`, `/goal`, `/boost`, `/learn`) bulunur.
-* **Fotoğraf / Ekran Görüntüsü / Dosya Yükleme:** Mesaj kutusundaki ataş butonundan 25 MB'a kadar görsel veya dosya ekleyebilir, ajanın doğrudan incelemesini sağlayabilirsin.
-* **Uygulama İçi Medya & Belge Görüntüleyici:** Sohbetteki yerel resim, video ve kod/markdown bağlantıları sayfadan kopmadan ZeroG'nin kendi lightbox, video oynatıcı veya belge modalında açılır.
+* **Akıllı Fotoğraf / Dosya Yükleme & Medya Bütçesi Koruması:** Ataş butonu veya yapıştır (Paste) ile 25 MB'a kadar görsel/dosya yükleyebilirsin. Büyük ekran görüntüleri tarayıcıda (ve iPhone `.heic`/`.heif` fotoğrafları macOS'ta yerleşik `sips` ile sunucuda) otomatik kompakt JPEG'e küçültülür; videolar ve >2 MB dosyalar için 24 MB inline medya limitini koruyan akıllı `read_file` uyarısı devreye girer.
+* **Uygulama İçi Medya & Belge Görüntüleyici:** Sohbetteki yerel resim, video ve kod/markdown bağlantıları sayfadan kopmadan ZeroG'nin kendi lightbox, video oynatıcı veya belge modalında açılır (iOS PWA içi doğrudan indirme/kaydetme destekli).
 * **Canlı Takip (Live Tail):** Masaüstü sohbetlerinde yeni adımlar oluştukça üst barda yeşil **Canlı** göstergesiyle otomatik yenilenir.
 
 ### Agent Manager 4 Sekmeli Sağ Panel
@@ -33,7 +35,7 @@
 1. **📁 Dosyalar:** Aktif projenin (`~/projects/apps/<proje>`) klasör ağacında gezme, kod/markdown okuma ve görsel/video açma.
 2. **🎬 Medya:** Hem sohbet çıktıları hem de proje klasöründe üretilen `.mp4` / `.mov` / `.webm` videoları (iPhone Safari HTTP `Range` akış destekli) ve görseller.
 3. **🔀 Git:** Aktif dal, değişen dosyalar listesi ve yeşil/kırmızı renkli unified diff görünümü.
-4. **💻 Terminal:** Aktif proje klasöründe canlı çıktı akışlı (SSE) komut çalıştırma, hızlı komut çipleri, komut geçmişi, iOS klavye uyumu ve **Durdur** butonu.
+4. **💻 İnteraktif PTY Terminal:** Saf Go stdlib macOS PTY (diğer Unix sistemlerde pipe fallback) ile etkileşimli komut desteği (`gh auth login`, `read`, `y/n`, `Ctrl+C`, `Ctrl+D`, ok tuşları). Başka uygulamaya geçip kod/token kopyalasan bile süreç arka planda canlı kalır ve geri döndüğünde SSE akışına kaldığı yerden otomatik bağlanır.
 
 ### Bildirimler & Kullanım İstatistikleri
 * **🔔 iPhone PWA Push Bildirimleri:** Saf Go stdlib ile VAPID + RFC 8291 şifreli Web Push desteği. Görev bitince iPhone'a bildirim gönderir ve bildirime dokunulduğunda **doğrudan ilgili sohbete (deep-link)** açılır.
@@ -126,17 +128,23 @@ tailscale_remote_mobile/
 ├── config.go          # Port, .env yükleme ve dinamik dizin yapılandırması
 ├── .env.example       # İsteğe bağlı ortam değişkenleri şablonu
 ├── LICENSE            # PolyForm Noncommercial License 1.0.0
+├── CODE_OF_CONDUCT.md # Contributor Covenant v2.1
+├── CONTRIBUTING.md    # Katkı ve geliştirme rehberi
 ├── db.go              # conversation_summaries.db salt-okunur sorguları ve ~/projects/apps yönetimi
 ├── transcript.go      # transcript.jsonl ayrıştırma, sayfalama ve artifact toplama
-├── agy.go             # Arka plan ChatJob yürütücüsü, model listesi ve sohbet eşleştirme
+├── agy.go             # Arka plan ChatJob yürütücüsü, medya bütçesi koruması ve sohbet eşleştirme
 ├── acp.go             # agy acp (Agent Client Protocol) JSON-RPC 2.0 masaüstü senkron istemcisi
-├── acp_test.go        # ACP akışı ve ayrıştırma birim testleri
-├── db_test.go         # Sol menü sohbet filtreleme birim ve SQLite testleri
+├── acp_test.go        # ACP akışı, izin onayları ve ayrıştırma birim testleri
+├── db_test.go         # Sol menü sohbet filtreleme ve özel başlık testleri
 ├── media.go           # Range destekli medya/video akışı ve path doğrulama
-├── upload.go          # Fotoğraf/dosya yükleme (maks. 25 MB)
+├── upload.go          # Fotoğraf/dosya yükleme (maks. 25 MB) ve macOS HEIC→JPEG dönüştürme
+├── upload_test.go     # Medya bütçesi koruması birim testleri
 ├── git.go             # Git status ve unified diff uçları
 ├── files.go           # Proje klasör tarayıcı, dosya okuyucu ve proje medya tarayıcı
-├── terminal.go        # Canlı SSE terminal çalıştırıcı ve process-group durdurucu
+├── terminal.go        # Arka planda yaşayan, yeniden bağlanabilir interaktif SSE terminal
+├── terminal_test.go   # İnteraktif PTY ve kopma-sonrası devam birim testleri
+├── pty_darwin.go      # Saf Go stdlib macOS PTY tahsisi
+├── pty_other.go       # macOS dışı platformlar için pipe fallback
 ├── watch.go           # Masaüstü sohbetleri için SSE canlı takip (Live Tail)
 ├── push.go            # Saf Go stdlib VAPID + RFC 8291 Web Push
 ├── usage.go           # Token kullanım istatistikleri ve limit takibi
@@ -150,6 +158,14 @@ tailscale_remote_mobile/
     ├── manifest.webmanifest
     └── icon.svg
 ```
+
+---
+
+## Platform Desteği
+
+* **macOS:** Tam destek (saf stdlib PTY terminal, yerleşik `sips` ile HEIC→JPEG dönüştürme, `launchd` servisi, Tailscale Serve).
+* **Linux:** Uyumlu (kabuk otomatik seçimi `$SHELL`/`bash`/`sh`, pipe tabanlı interaktif terminal; `launchd` yerine `systemd` veya `./start_zerog.sh` ile çalıştırılabilir).
+* **Windows:** Doğrudan desteklenmez (Unix süreç grubu syscalls kullanır); yalnızca **WSL2** ortamında Linux gibi çalıştırılabilir.
 
 ---
 
