@@ -178,6 +178,14 @@ tailscale_remote_mobile/
 
 ---
 
+## Destek Ol (Sponsor)
+
+ZeroG işine yarıyorsa ve geliştirmeyi desteklemek istersen:
+
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?style=for-the-badge&logo=github-sponsors)](https://github.com/sponsors/tuncayka)
+
+---
+
 ## Lisans
 
 Bu proje **PolyForm Noncommercial License 1.0.0** ile lisanslanmıştır. Kişisel ve ticari olmayan kullanımlar serbesttir; ticari kullanım veya ücretli ürün/hizmete dönüştürme izne tabidir. Ayrıntılar için [`LICENSE`](./LICENSE) dosyasına bakın.
