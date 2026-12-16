@@ -45,37 +45,25 @@
 
 ## Nasıl Kullanılır?
 
-### 1. Sunucuyu Yönetme (Mac)
+### 1. Gereksinimler
 
-#### Önerilen: Sürekli Ayakta Kalan macOS `launchd` Servisi
-ZeroG, `~/Library/LaunchAgents/com.zerog.mobile.plist` ile macOS kullanıcı servisi (`KeepAlive: true`, `RunAtLoad: true`) olarak çalışır; Terminal veya Antigravity kapansa bile kesintisiz ayakta kalır ve çökme durumunda 3 sn içinde otomatik yeniden başlar:
+* **Go 1.22+** (harici Go modülü gerekmez)
+* **`sqlite3` CLI** (macOS'ta yerleşiktir; Linux'ta `sudo apt install sqlite3` vb.)
+* **Antigravity (`agy` CLI)** (sunucu makinesinde kurulu ve oturum açılmış)
+* **Tailscale** (sunucu makinesi ve mobil cihazda aynı Tailnet hesabı)
 
-```bash
-# Yeni derleme sonrası veya gerektiğinde yeniden başlat:
-launchctl kickstart -k "gui/$(id -u)/com.zerog.mobile"
-
-# Servisi durdur:
-launchctl bootout "gui/$(id -u)" ~/Library/LaunchAgents/com.zerog.mobile.plist
-
-# Servisi tekrar yükle:
-launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.zerog.mobile.plist
-
-# Canlı logları izle:
-tail -f /tmp/zerog.log
-```
-
-#### Manuel Yönetim (`start_zerog.sh`)
-`launchd` servisi kapalıyken manuel olarak `nohup` ile yönetmek istersen:
+### 2. Kurulum ve Hızlı Başlangıç
 
 ```bash
-cd /path/to/tailscale_remote_mobile
+git clone https://github.com/tuncayka/ZeroG.git
+cd ZeroG
 
-# İsteğe bağlı: özel klasör veya Tailscale URL için .env oluştur
+# İsteğe bağlı: özel klasör, port veya Tailscale URL için .env oluştur
 cp .env.example .env
 
-./start_zerog.sh start     # Arka planda başlatır (127.0.0.1:3847)
+./start_zerog.sh start     # Derler ve arka planda başlatır (127.0.0.1:3847)
 ./start_zerog.sh status    # Çalışma durumunu ve adresleri gösterir
-./start_zerog.sh logs      # Canlı logları (/tmp/zerog.log) izler
+./start_zerog.sh logs      # Canlı logları izler
 ./start_zerog.sh restart   # Yeniden başlatır
 ./start_zerog.sh rebuild   # Go binary'yi yeniden derler ve başlatır
 ./start_zerog.sh stop      # Sunucuyu durdurur
@@ -86,7 +74,7 @@ Alternatif olarak ön planda (tek terminal oturumunda) çalıştırmak için:
 ./start.sh
 ```
 
-### 2. Tailscale Serve Ayarı (Tek Seferlik)
+### 3. Tailscale Serve Ayarı (Tek Seferlik)
 Mac ve iPhone'da aynı hesapla **Tailscale** açıkken, yerel portu yalnızca kendi Tailnet ağına HTTPS olarak yayınlamak için:
 
 ```bash
@@ -98,38 +86,87 @@ Mac ve iPhone'da aynı hesapla **Tailscale** açıkken, yerel portu yalnızca ke
 
 > **Güvenlik Notu:** Tailscale ayarlarında **HTTPS certificates** açık, **Tailscale Funnel** mutlaka **KAPALI** olmalıdır. Böylece ZeroG genel internete asla açılmaz.
 
-### 3. iPhone'a Kurulum (PWA) ve Push Bildirimleri
+### 4. iPhone'a Kurulum (PWA) ve Push Bildirimleri
 1. iPhone'da **Tailscale** uygulamasının aktif olduğundan emin ol.
 2. **Safari**'de Tailscale Serve adresini aç (ör. `https://<cihaz-adin>.<tailnet-adin>.ts.net/`).
 3. Alt menüden **Paylaş (↑) → Ana Ekrana Ekle**'ye dokun; **ZeroG** ana ekranına ikon olarak eklenir.
 4. Push bildirimleri için ZeroG'yi **Ana Ekrandaki ikonundan** aç → sağ üst **Ayarlar (⚙)** → **Bildirimler (Push)**'ı aç ve **Test Bildirimi** ile doğrula.
 
-### 4. Mac'te Erişim
+### 5. Mac'te Erişim
 Aynı ZeroG arayüzüne Mac tarayıcısından doğrudan `http://127.0.0.1:3847` adresinden de erişebilirsin.
+
+### 6. İsteğe Bağlı: macOS Arka Plan Servisi (`launchd`)
+Terminal veya Antigravity kapansa bile ZeroG'nin sürekli ayakta kalmasını istersen `~/Library/LaunchAgents/com.zerog.mobile.plist` dosyasını aşağıdaki şablonla oluşturup `/path/to/ZeroG` yolunu kendi klon dizininle değiştirebilirsin:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.zerog.mobile</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/path/to/ZeroG/start.sh</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/path/to/ZeroG</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>3</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/zerog.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/zerog.log</string>
+</dict>
+</plist>
+```
+
+```bash
+# Servisi yükle ve başlat:
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.zerog.mobile.plist
+
+# Yeni derleme sonrası veya gerektiğinde yeniden başlat:
+launchctl kickstart -k "gui/$(id -u)/com.zerog.mobile"
+
+# Servisi durdur:
+launchctl bootout "gui/$(id -u)" ~/Library/LaunchAgents/com.zerog.mobile.plist
+
+# Canlı logları izle:
+tail -f /tmp/zerog.log
+```
 
 ---
 
 ## Güvenlik Mimarisi
 
 * **Localhost Binding:** Sunucu yalnızca `127.0.0.1:3847` üzerinde dinler (`0.0.0.0` kullanılmaz).
+* **Host / Origin / CSRF Koruması:** İzin verilmeyen `Host` başlıkları (DNS rebinding) ve siteler arası (`Origin` / `Sec-Fetch-Site`) değiştirici istekler reddedilir.
 * **Özel WireGuard Ağı:** Dış erişim yalnızca Tailscale Serve (Funnel kapalı) üzerinden kimliği doğrulanmış cihazlarla sınırlıdır.
 * **Klasör Sınırları (Path Containment):**
   * `/api/files`, `/api/file`, `/api/project-media`, `/api/git/*` ve `/api/terminal/*` uçları yalnızca yapılandırılan proje klasörüne (`ZEROG_PROJECTS_DIR`, varsayılan `~/projects/apps/`) izin verir; dışarı taşma denemelerine `403` döner.
   * `/api/media` yalnızca `~/.gemini/antigravity`, `~/.gemini/antigravity-cli` ve `~/projects` altındaki geçerli dosyaları sunar.
 * **İzin Güvenliği:** `agy` çalıştırılırken `--dangerously-skip-permissions` bayrağı kullanılmaz.
 
+Güvenlik açıklarını bildirmek ve ayrıntılı tehdit modeli için [`SECURITY.md`](./SECURITY.md) dosyasına bakın.
+
 ---
 
 ## Proje Yapısı
 
 ```text
-tailscale_remote_mobile/
-├── main.go            # HTTP sunucu, yönlendirme ve statik dosya servisi
+ZeroG/
+├── main.go            # HTTP sunucu, güvenlik middleware'i, yönlendirme ve statik dosya servisi
 ├── config.go          # Port, .env yükleme ve dinamik dizin yapılandırması
 ├── .env.example       # İsteğe bağlı ortam değişkenleri şablonu
 ├── LICENSE            # PolyForm Noncommercial License 1.0.0
+├── SECURITY.md        # Güvenlik politikası, bildirim süreci ve tehdit modeli
 ├── CODE_OF_CONDUCT.md # Contributor Covenant v2.1
 ├── CONTRIBUTING.md    # Katkı ve geliştirme rehberi
+├── security_test.go   # Host/Origin/CSRF, XSS, SSRF ve dizin izolasyonu güvenlik testleri
 ├── db.go              # conversation_summaries.db salt-okunur sorguları ve ~/projects/apps yönetimi
 ├── transcript.go      # transcript.jsonl ayrıştırma, sayfalama ve artifact toplama
 ├── agy.go             # Arka plan ChatJob yürütücüsü, medya bütçesi koruması ve sohbet eşleştirme

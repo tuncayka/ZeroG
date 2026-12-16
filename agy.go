@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -401,9 +400,6 @@ func killCmdCleanly(cmd *exec.Cmd) bool {
 	if cmd == nil || cmd.Process == nil {
 		return false
 	}
-	if cmd.ProcessState != nil && cmd.ProcessState.Exited() {
-		return false
-	}
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		return false
 	}
@@ -618,18 +614,6 @@ func stopAllChats() {
 	}
 }
 
-func resolveWorkspaceCwd(ws string) string {
-	ws = strings.TrimSpace(ws)
-	if ws != "" {
-		if abs, err := filepath.Abs(ws); err == nil {
-			if info, err := os.Stat(abs); err == nil && info.IsDir() {
-				return abs
-			}
-		}
-	}
-	return getProjectRoot()
-}
-
 func validateAttachmentPaths(attachments []ChatAttachment) ([]string, error) {
 	if len(attachments) == 0 {
 		return nil, nil
@@ -749,33 +733,11 @@ func loadChatLinksLocked() map[string]string {
 	return links
 }
 
-func saveChatLinksLocked(links map[string]string) error {
-	if err := os.MkdirAll(filepath.Dir(chatLinksFile), 0755); err != nil {
-		return err
-	}
-	encoded, err := json.MarshalIndent(links, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(chatLinksFile, encoded, 0600)
-}
-
 func getLinkedCLIConversation(desktopID string) string {
 	chatLinksMu.Lock()
 	defer chatLinksMu.Unlock()
 	links := loadChatLinksLocked()
 	return strings.TrimSpace(links[desktopID])
-}
-
-func saveLinkedCLIConversation(desktopID, cliID string) {
-	if desktopID == "" || cliID == "" || desktopID == cliID {
-		return
-	}
-	chatLinksMu.Lock()
-	defer chatLinksMu.Unlock()
-	links := loadChatLinksLocked()
-	links[desktopID] = cliID
-	_ = saveChatLinksLocked(links)
 }
 
 func truncateRunes(s string, maxRunes int) string {
@@ -924,8 +886,8 @@ func handleChatStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to open stdout pipe"})
 		return
 	}
-	var stderrBuf bytes.Buffer
-	cmd.Stderr = &stderrBuf
+	stderrBuf := newCappedSyncBuffer(maxStderrCaptureBytes)
+	cmd.Stderr = stderrBuf
 
 	if err := cmd.Start(); err != nil {
 		_ = stdinPipe.Close()
@@ -972,347 +934,13 @@ func handleChatStart(w http.ResponseWriter, r *http.Request) {
 	}
 	jobsMu.Unlock()
 
-	go runACPChatJob(entry, jobCtx, cancel, cmd, client, &stderrBuf, cwd, resumeID, prompt, model, mode, effort)
+	go runACPChatJob(entry, jobCtx, cancel, cmd, client, stderrBuf, cwd, resumeID, prompt, model, mode, effort)
 
 	writeJSON(w, http.StatusOK, map[string]string{
 		"jobId":          jobID,
 		"conversationId": resumeID,
 		"status":         "running",
 	})
-}
-
-func runChatJob(entry *chatJobEntry, jobCtx context.Context, cancel context.CancelFunc, cmd *exec.Cmd, stdoutPipe io.ReadCloser, stderrBuf *bytes.Buffer) {
-	defer cancel()
-	defer stdoutPipe.Close()
-
-	doneCh := make(chan struct{})
-	defer close(doneCh)
-
-	// Terminate child cleanly only on 15-minute job timeout or explicit stop/shutdown cancel
-	go func() {
-		select {
-		case <-jobCtx.Done():
-			killCmdCleanly(cmd)
-		case <-doneCh:
-		}
-	}()
-
-	desktopSourceID := entry.job.DesktopSourceID
-
-	recordCLIID := func(cid string) {
-		cid = strings.TrimSpace(cid)
-		if cid == "" {
-			return
-		}
-		jobsMu.Lock()
-		if desktopSourceID != "" {
-			if entry.job.ConversationID == "" {
-				entry.job.ConversationID = desktopSourceID
-			}
-			registerJobKeyLocked(entry, desktopSourceID)
-			registerJobKeyLocked(entry, cid)
-		} else {
-			entry.job.ConversationID = cid
-			registerJobKeyLocked(entry, cid)
-		}
-		entry.job.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-		jobsMu.Unlock()
-
-		if desktopSourceID != "" {
-			saveLinkedCLIConversation(desktopSourceID, cid)
-		}
-	}
-
-	var fullText strings.Builder
-	var fullThinking strings.Builder
-	emittedTerminal := false
-	pushNotified := false
-	notifyPush := func(text string, isErr bool) {
-		if pushNotified {
-			return
-		}
-		pushNotified = true
-		preview := formatPushPreview(text, isErr)
-		jobsMu.Lock()
-		cid := entry.job.DesktopSourceID
-		if cid == "" {
-			cid = entry.job.ConversationID
-		}
-		jobsMu.Unlock()
-		go sendPushToAll("ZeroG", preview, cid)
-	}
-
-	type streamEvent struct {
-		Event          string `json:"event"`
-		ConversationID string `json:"conversation_id"`
-		Message        string `json:"message"`
-		Error          string `json:"error"`
-		Init           *struct {
-			ConversationID string `json:"conversation_id"`
-		} `json:"init"`
-		StepUpdate *struct {
-			ConversationID string `json:"conversation_id"`
-			StepType       string `json:"step_type"`
-			State          string `json:"state"`
-			TextDelta      string `json:"text_delta"`
-			Delta          string `json:"delta"`
-			ThinkingDelta  string `json:"thinking_delta"`
-			Thinking       string `json:"thinking"`
-			ToolName       string `json:"tool_name"`
-			ToolCall       *struct {
-				Name string `json:"name"`
-			} `json:"tool_call"`
-			Tool *struct {
-				Name string `json:"name"`
-			} `json:"tool"`
-			ToolCalls []struct {
-				Name string `json:"name"`
-			} `json:"tool_calls"`
-		} `json:"step_update"`
-		Result *struct {
-			ConversationID string `json:"conversation_id"`
-			Status         string `json:"status"`
-			Response       string `json:"response"`
-			Error          string `json:"error"`
-			Message        string `json:"message"`
-		} `json:"result"`
-	}
-
-	reader := bufio.NewReaderSize(stdoutPipe, 256*1024)
-	for {
-		line, readErr := reader.ReadBytes('\n')
-		trimmed := bytes.TrimSpace(line)
-		if len(trimmed) > 0 {
-			var ev streamEvent
-			if jsonErr := json.Unmarshal(trimmed, &ev); jsonErr == nil {
-				switch ev.Event {
-				case "init":
-					cid := ev.ConversationID
-					if cid == "" && ev.Init != nil {
-						cid = ev.Init.ConversationID
-					}
-					if cid != "" {
-						recordCLIID(cid)
-					}
-
-				case "step_update":
-					if su := ev.StepUpdate; su != nil {
-						if su.ConversationID != "" {
-							recordCLIID(su.ConversationID)
-						}
-
-						textDelta := su.TextDelta
-						if textDelta == "" {
-							textDelta = su.Delta
-						}
-						thinkingDelta := su.ThinkingDelta
-						if thinkingDelta == "" {
-							thinkingDelta = su.Thinking
-						}
-
-						toolName := su.ToolName
-						if toolName == "" && su.ToolCall != nil {
-							toolName = su.ToolCall.Name
-						}
-						if toolName == "" && su.Tool != nil {
-							toolName = su.Tool.Name
-						}
-						if toolName == "" && su.StepType != "" && su.StepType != "user_input" && su.StepType != "agent_response" {
-							toolName = su.StepType
-						}
-
-						status := strings.ToLower(strings.TrimSpace(su.State))
-						if status == "" {
-							status = "running"
-						}
-
-						if textDelta != "" || thinkingDelta != "" || toolName != "" || len(su.ToolCalls) > 0 {
-							if textDelta != "" {
-								fullText.WriteString(textDelta)
-							}
-							if thinkingDelta != "" {
-								fullThinking.WriteString(thinkingDelta)
-							}
-							jobsMu.Lock()
-							if textDelta != "" {
-								entry.job.Text = fullText.String()
-								if toolName == "" && len(su.ToolCalls) == 0 {
-									entry.job.ActiveTool = ""
-								}
-							}
-							if thinkingDelta != "" {
-								entry.job.Thinking = fullThinking.String()
-							}
-							if toolName != "" {
-								recordToolEventLocked(entry, toolName, status)
-							} else if len(su.ToolCalls) > 0 {
-								for _, tc := range su.ToolCalls {
-									if tc.Name != "" {
-										recordToolEventLocked(entry, tc.Name, status)
-									}
-								}
-							}
-							entry.job.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-							jobsMu.Unlock()
-						}
-					}
-
-				case "result":
-					if res := ev.Result; res != nil {
-						cid := res.ConversationID
-						if cid == "" {
-							cid = ev.ConversationID
-						}
-						if cid != "" {
-							recordCLIID(cid)
-						}
-
-						now := time.Now().UTC()
-						nowStr := now.Format(time.RFC3339)
-
-						if strings.EqualFold(res.Status, "ERROR") || res.Error != "" {
-							msg := res.Error
-							if msg == "" {
-								msg = res.Message
-							}
-							if msg == "" {
-								msg = "Agent returned an error"
-							}
-							jobsMu.Lock()
-							if !entry.stoppedBy {
-								entry.job.Status = "error"
-								entry.job.Error = msg
-								entry.job.ActiveTool = ""
-								entry.job.UpdatedAt = nowStr
-								entry.job.DoneAt = nowStr
-								entry.doneTime = now
-							}
-							stopped := entry.stoppedBy
-							jobModel := entry.job.Model
-							jobsMu.Unlock()
-							if !stopped {
-								recordRateLimitIfMatched(jobModel, msg)
-								notifyPush(msg, true)
-							}
-						} else {
-							finalText := res.Response
-							if finalText == "" {
-								finalText = fullText.String()
-							}
-							jobsMu.Lock()
-							if !entry.stoppedBy {
-								entry.job.Text = finalText
-								entry.job.Status = "done"
-								entry.job.ActiveTool = ""
-								entry.job.UpdatedAt = nowStr
-								entry.job.DoneAt = nowStr
-								entry.doneTime = now
-							}
-							stopped := entry.stoppedBy
-							jobsMu.Unlock()
-							if !stopped {
-								notifyPush(finalText, false)
-							}
-						}
-						emittedTerminal = true
-					}
-
-				case "error":
-					msg := ev.Message
-					if msg == "" {
-						msg = ev.Error
-					}
-					if msg == "" {
-						msg = "Unknown stream error"
-					}
-					now := time.Now().UTC()
-					nowStr := now.Format(time.RFC3339)
-					jobsMu.Lock()
-					if !entry.stoppedBy {
-						entry.job.Status = "error"
-						entry.job.Error = msg
-						entry.job.ActiveTool = ""
-						entry.job.UpdatedAt = nowStr
-						entry.job.DoneAt = nowStr
-						entry.doneTime = now
-					}
-					stopped := entry.stoppedBy
-					jobsMu.Unlock()
-					if !stopped {
-						notifyPush(msg, true)
-					}
-					emittedTerminal = true
-				}
-			}
-		}
-		if readErr != nil {
-			break
-		}
-	}
-
-	waitErr := cmd.Wait()
-	now := time.Now().UTC()
-	nowStr := now.Format(time.RFC3339)
-
-	jobsMu.Lock()
-	if entry.stoppedBy {
-		entry.job.Status = "stopped"
-		entry.job.ActiveTool = ""
-		if entry.job.DoneAt == "" {
-			entry.job.DoneAt = nowStr
-			entry.doneTime = now
-		}
-		entry.job.UpdatedAt = nowStr
-		jobsMu.Unlock()
-		return
-	}
-
-	if !emittedTerminal {
-		if jobCtx.Err() == context.DeadlineExceeded {
-			errMsg := "İşlem 15 dakikalık zaman aşımına ulaştı."
-			entry.job.Status = "error"
-			entry.job.Error = errMsg
-			entry.job.ActiveTool = ""
-			entry.job.UpdatedAt = nowStr
-			entry.job.DoneAt = nowStr
-			entry.doneTime = now
-			jobsMu.Unlock()
-			notifyPush(errMsg, true)
-			return
-		}
-		if waitErr == nil {
-			finalText := fullText.String()
-			entry.job.Text = finalText
-			entry.job.Status = "done"
-			entry.job.ActiveTool = ""
-			entry.job.UpdatedAt = nowStr
-			entry.job.DoneAt = nowStr
-			entry.doneTime = now
-			jobsMu.Unlock()
-			notifyPush(finalText, false)
-			return
-		}
-		errMsg := strings.TrimSpace(stripANSI(stderrBuf.String()))
-		if errMsg == "" {
-			errMsg = fmt.Sprintf("agy exited: %v", waitErr)
-		}
-		jobModel := entry.job.Model
-		entry.job.Status = "error"
-		entry.job.Error = errMsg
-		entry.job.ActiveTool = ""
-		entry.job.UpdatedAt = nowStr
-		entry.job.DoneAt = nowStr
-		entry.doneTime = now
-		jobsMu.Unlock()
-		recordRateLimitIfMatched(jobModel, errMsg)
-		notifyPush(errMsg, true)
-		return
-	}
-	jobModel := entry.job.Model
-	jobsMu.Unlock()
-	if stderrStr := strings.TrimSpace(stripANSI(stderrBuf.String())); stderrStr != "" {
-		recordRateLimitIfMatched(jobModel, stderrStr)
-	}
 }
 
 func handleChatJob(w http.ResponseWriter, r *http.Request) {

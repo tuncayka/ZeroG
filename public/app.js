@@ -357,6 +357,7 @@ const el = {
 let toastTimer = null;
 let searchDebounceTimer = null;
 let codeBlockStore = [];
+let liveCodeBlockStore = [];
 
 /* ---------------- Utilities ---------------- */
 
@@ -831,16 +832,25 @@ function renderInlineMarkdown(escapedLine) {
   return text;
 }
 
-function renderMarkdown(raw) {
+function renderMarkdown(raw, { liveStream = false } = {}) {
   if (!raw) return '';
+  if (liveStream) {
+    liveCodeBlockStore = [];
+  }
   const source = String(raw).replace(/\r\n/g, '\n');
 
   // 1. Extract fenced code blocks before escaping so raw code can be copied cleanly
   const fences = [];
   const withPlaceholders = source.replace(/```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
     const cleanCode = code.replace(/\n$/, '');
-    const storeId = codeBlockStore.length;
-    codeBlockStore.push(cleanCode);
+    let storeId;
+    if (liveStream) {
+      storeId = `live:${liveCodeBlockStore.length}`;
+      liveCodeBlockStore.push(cleanCode);
+    } else {
+      storeId = String(codeBlockStore.length);
+      codeBlockStore.push(cleanCode);
+    }
     const label = escapeHtml(lang || 'kod');
     const html =
       `<div class="code-block">` +
@@ -2044,6 +2054,7 @@ function buildMessagesFragment(messages) {
 
 function renderMessages(messages, { hasMore = false } = {}) {
   codeBlockStore = [];
+  liveCodeBlockStore = [];
   if (!messages || messages.length === 0) {
     el.emptyState.hidden = false;
     el.messageList.hidden = true;
@@ -2455,8 +2466,9 @@ function renderLiveJobUpdate(assistantEl, job, { force = false } = {}) {
 
   if (bodyEl) {
     if (text) {
-      bodyEl.innerHTML = renderMarkdown(text);
+      bodyEl.innerHTML = renderMarkdown(text, { liveStream: true });
     } else if (job.status === 'running') {
+      liveCodeBlockStore = [];
       bodyEl.innerHTML = '<div class="streaming-dots"><span></span><span></span><span></span></div>';
     }
   }
@@ -2518,6 +2530,7 @@ function finalizeJob(assistantEl, job, viewConvId) {
     }
 
     if (bodyEl) {
+      liveCodeBlockStore = [];
       if (text) {
         bodyEl.innerHTML = renderMarkdown(text);
         const localVideos = extractLocalVideoMedia(text);
@@ -6626,8 +6639,10 @@ function bindEvents() {
   document.addEventListener('click', async (e) => {
     const copyBtn = e.target.closest('.code-copy-btn');
     if (copyBtn) {
-      const id = Number(copyBtn.dataset.copyId);
-      const code = codeBlockStore[id];
+      const rawId = copyBtn.dataset.copyId || '';
+      const code = rawId.startsWith('live:')
+        ? liveCodeBlockStore[Number(rawId.slice(5))]
+        : codeBlockStore[Number(rawId)];
       if (typeof code === 'string') {
         try {
           await navigator.clipboard.writeText(code);

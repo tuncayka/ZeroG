@@ -12,5 +12,4 @@ if [[ ! -x "$DIR/antigravity-mobile" ]]; then
   "$GO_BIN" build -o "$DIR/antigravity-mobile" .
 fi
 
-export PORT="${PORT:-3847}"
 exec "$DIR/antigravity-mobile"

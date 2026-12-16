@@ -1,5 +1,6 @@
 # Build output
 antigravity-mobile
+ZeroG
 
 # Local environment overrides (never commit!)
 .env

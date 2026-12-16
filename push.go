@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
@@ -17,6 +18,7 @@ import (
 	"io"
 	"log"
 	"math/big"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -325,7 +327,54 @@ func buildVAPIDJWT(endpoint string, priv *ecdsa.PrivateKey) (string, error) {
 	return signingInput + "." + base64.RawURLEncoding.EncodeToString(sig[:]), nil
 }
 
+func isDisallowedPushIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	// Block RFC 6598 shared/CGNAT range (100.64.0.0/10)
+	if ip4 := ip.To4(); ip4 != nil {
+		if ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
+			return true
+		}
+	}
+	return false
+}
+
+func validatePushEndpoint(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Host == "" || u.User != nil {
+		return fmt.Errorf("push endpoint must be a valid https URL")
+	}
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return fmt.Errorf("push endpoint host is not allowed")
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if isDisallowedPushIP(ip) {
+			return fmt.Errorf("push endpoint IP address is not allowed")
+		}
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host); err == nil {
+		for _, a := range addrs {
+			if isDisallowedPushIP(a.IP) {
+				return fmt.Errorf("push endpoint resolves to a disallowed IP address")
+			}
+		}
+	}
+	return nil
+}
+
 func sendPushToSubscription(sub PushSubscription, payload []byte, keys *VAPIDKeys, priv *ecdsa.PrivateKey) (expired bool, err error) {
+	if err := validatePushEndpoint(sub.Endpoint); err != nil {
+		return false, err
+	}
 	body, err := encryptWebPushPayload(sub, payload)
 	if err != nil {
 		return false, err
@@ -447,8 +496,7 @@ func handlePushSubscribe(w http.ResponseWriter, r *http.Request) {
 	sub.Keys.P256dh = strings.TrimSpace(sub.Keys.P256dh)
 	sub.Keys.Auth = strings.TrimSpace(sub.Keys.Auth)
 
-	u, err := url.Parse(sub.Endpoint)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+	if err := validatePushEndpoint(sub.Endpoint); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid push endpoint"})
 		return
 	}

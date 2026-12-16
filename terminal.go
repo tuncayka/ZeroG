@@ -167,8 +167,8 @@ func findActiveTerminalForWorkspace(workspace string) *activeTerminal {
 
 func getTerminalShell() string {
 	candidates := []string{
-		"/bin/zsh",
 		strings.TrimSpace(os.Getenv("SHELL")),
+		"/bin/zsh",
 		"/bin/bash",
 		"/bin/sh",
 	}
@@ -487,6 +487,7 @@ func startTerminalSession(ws, command string) (*activeTerminal, error) {
 		}
 		stderrPipe, err = cmd.StderrPipe()
 		if err != nil {
+			_ = stdoutPipe.Close()
 			_ = stdinPipe.Close()
 			cancel()
 			return nil, fmt.Errorf("failed to open stderr pipe: %w", err)
@@ -500,8 +501,16 @@ func startTerminalSession(ws, command string) (*activeTerminal, error) {
 		}
 		if ptyMaster != nil {
 			_ = ptyMaster.Close()
-		} else if stdinWriter != nil {
-			_ = stdinWriter.Close()
+		} else {
+			if stdinWriter != nil {
+				_ = stdinWriter.Close()
+			}
+			if stdoutPipe != nil {
+				_ = stdoutPipe.Close()
+			}
+			if stderrPipe != nil {
+				_ = stderrPipe.Close()
+			}
 		}
 		cancel()
 		return nil, fmt.Errorf("failed to start command: %w", err)
@@ -673,9 +682,11 @@ func handleTerminalActive(w http.ResponseWriter, r *http.Request) {
 	ws := ""
 	if wsParam != "" {
 		validated, ok := validateGitWorkspace(wsParam)
-		if ok {
-			ws = validated
+		if !ok {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: workspace must be an existing directory inside the configured projects directory"})
+			return
 		}
+		ws = validated
 	}
 
 	entry := findActiveTerminalForWorkspace(ws)

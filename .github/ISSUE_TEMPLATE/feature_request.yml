@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest a new feature or improvement for ZeroG
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What workflow or pain point does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Zero-Dependency & Privacy Fit
+      description: ZeroG uses only the Go standard library and vanilla HTML/CSS/JS with localhost-first security. Note any trade-offs or implementation ideas.
+    validations:
+      required: false

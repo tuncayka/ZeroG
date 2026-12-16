@@ -462,30 +462,25 @@ func resolveACPTarget(convID string) (appDataDir string, resumeID string) {
 }
 
 func resolveChatCwd(requestedWorkspace, convID string) string {
-	ws := strings.TrimSpace(requestedWorkspace)
-	if ws != "" {
-		if abs, err := filepath.Abs(ws); err == nil {
-			if info, err := os.Stat(abs); err == nil && info.IsDir() {
-				return abs
-			}
-		}
+	if validWs, ok := validateGitWorkspace(requestedWorkspace); ok {
+		return validWs
 	}
 	if convID != "" && isValidConversationID(convID) {
 		if meta := getConversationMeta(convID); meta != nil {
 			for _, candidate := range meta.Workspaces {
-				candidate = strings.TrimSpace(candidate)
-				if candidate == "" {
-					continue
-				}
-				if abs, err := filepath.Abs(candidate); err == nil {
-					if info, err := os.Stat(abs); err == nil && info.IsDir() {
-						return abs
-					}
+				if validWs, ok := validateGitWorkspace(candidate); ok {
+					return validWs
 				}
 			}
 		}
 	}
-	return getProjectRoot()
+	if realApps, err := filepath.EvalSymlinks(projectsAppsDir); err == nil {
+		return filepath.Clean(realApps)
+	}
+	if abs, err := filepath.Abs(projectsAppsDir); err == nil {
+		return filepath.Clean(abs)
+	}
+	return projectsAppsDir
 }
 
 func stripEffortSuffix(modelID string) string {
@@ -607,13 +602,48 @@ func applyACPSessionConfig(client *acpClient, sid string, sess *acpSessionResult
 	}
 }
 
+const maxStderrCaptureBytes = 64 * 1024
+
+type cappedSyncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+	max int
+}
+
+func newCappedSyncBuffer(maxBytes int) *cappedSyncBuffer {
+	return &cappedSyncBuffer{max: maxBytes}
+}
+
+func (b *cappedSyncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.max <= 0 {
+		return len(p), nil
+	}
+	remaining := b.max - b.buf.Len()
+	if remaining > 0 {
+		if len(p) > remaining {
+			b.buf.Write(p[:remaining])
+		} else {
+			b.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (b *cappedSyncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 func runACPChatJob(
 	entry *chatJobEntry,
 	jobCtx context.Context,
 	cancel context.CancelFunc,
 	cmd *exec.Cmd,
 	client *acpClient,
-	stderrBuf *bytes.Buffer,
+	stderrBuf *cappedSyncBuffer,
 	cwd string,
 	resumeID string,
 	prompt string,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,6 +17,133 @@ import (
 	"syscall"
 	"time"
 )
+
+func splitHostAndPort(raw string) (host, port string, ok bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.ContainsAny(raw, " \t\r\n/@\\") {
+		return "", "", false
+	}
+	if h, p, err := net.SplitHostPort(raw); err == nil {
+		if h == "" || p == "" {
+			return "", "", false
+		}
+		for i := 0; i < len(p); i++ {
+			if p[i] < '0' || p[i] > '9' {
+				return "", "", false
+			}
+		}
+		return strings.ToLower(h), p, true
+	}
+	if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, "]") {
+		inner := raw[1 : len(raw)-1]
+		if inner == "" {
+			return "", "", false
+		}
+		return strings.ToLower(inner), "", true
+	}
+	if strings.Contains(raw, ":") {
+		return "", "", false
+	}
+	return strings.ToLower(raw), "", true
+}
+
+func isAllowedHostHeader(rawHost string) bool {
+	host, _, ok := splitHostAndPort(rawHost)
+	if !ok {
+		return false
+	}
+	if host == "127.0.0.1" || host == "localhost" || host == "::1" {
+		return true
+	}
+	if strings.HasSuffix(host, ".ts.net") && len(host) > len(".ts.net") &&
+		!strings.HasPrefix(host, ".") && !strings.Contains(host, "..") {
+		return true
+	}
+	return false
+}
+
+func originMatchesHost(originHeader, reqHost string) bool {
+	u, err := url.Parse(strings.TrimSpace(originHeader))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return false
+	}
+	originHost := strings.ToLower(u.Hostname())
+	originPort := u.Port()
+	if originPort == "" {
+		if u.Scheme == "https" {
+			originPort = "443"
+		} else {
+			originPort = "80"
+		}
+	}
+
+	rHost, rPort, ok := splitHostAndPort(reqHost)
+	if !ok {
+		return false
+	}
+	if rPort == "" {
+		if u.Scheme == "https" {
+			rPort = "443"
+		} else {
+			rPort = "80"
+		}
+	}
+	return originHost == rHost && originPort == rPort
+}
+
+func isMutatingMethod(method string) bool {
+	switch method {
+	case http.MethodPost, http.MethodPatch, http.MethodPut, http.MethodDelete:
+		return true
+	default:
+		return false
+	}
+}
+
+func isBodylessAPIRoute(path string) bool {
+	if path == "/api/push/test" {
+		return true
+	}
+	return strings.HasPrefix(path, "/api/chat/") && strings.HasSuffix(path, "/stop")
+}
+
+func isJSONContentType(ct string) bool {
+	ct = strings.ToLower(strings.TrimSpace(ct))
+	return ct == "application/json" || strings.HasPrefix(ct, "application/json;")
+}
+
+func securityMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isAllowedHostHeader(r.Host) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: invalid Host header"})
+			return
+		}
+
+		if isMutatingMethod(r.Method) {
+			if strings.EqualFold(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site")), "cross-site") {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: cross-site request blocked"})
+				return
+			}
+			if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+				if !originMatchesHost(origin, r.Host) {
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: origin mismatch"})
+					return
+				}
+			}
+			if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/upload" {
+				ct := strings.TrimSpace(r.Header.Get("Content-Type"))
+				if isBodylessAPIRoute(r.URL.Path) && ct == "" && r.ContentLength <= 0 {
+					// Bodyless POST actions (e.g. /api/push/test, /api/chat/:id/stop)
+				} else if !isJSONContentType(ct) {
+					writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "Unsupported Media Type: expected application/json"})
+					return
+				}
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	b, err := json.Marshal(data)
@@ -320,7 +448,7 @@ func main() {
 	addr := fmt.Sprintf("%s:%d", bindHost, port)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           securityMiddleware(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		WriteTimeout:      0, // Required for long-running SSE streams
 		IdleTimeout:       120 * time.Second,

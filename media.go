@@ -9,22 +9,54 @@ import (
 )
 
 var (
-	resolvedRootsOnce sync.Once
+	resolvedRootsMu   sync.RWMutex
+	resolvedRootsInit bool
 	resolvedRoots     []string
 )
 
 func getResolvedAllowedRoots() []string {
-	resolvedRootsOnce.Do(func() {
-		resolvedRoots = make([]string, 0, len(allowedMediaRoots))
-		for _, root := range allowedMediaRoots {
-			if real, err := filepath.EvalSymlinks(root); err == nil {
-				resolvedRoots = append(resolvedRoots, filepath.Clean(real))
-			} else if abs, err := filepath.Abs(root); err == nil {
-				resolvedRoots = append(resolvedRoots, filepath.Clean(abs))
-			}
+	resolvedRootsMu.RLock()
+	if resolvedRootsInit {
+		out := resolvedRoots
+		resolvedRootsMu.RUnlock()
+		return out
+	}
+	resolvedRootsMu.RUnlock()
+
+	resolvedRootsMu.Lock()
+	defer resolvedRootsMu.Unlock()
+	if resolvedRootsInit {
+		return resolvedRoots
+	}
+	resolvedRoots = make([]string, 0, len(allowedMediaRoots))
+	for _, root := range allowedMediaRoots {
+		if real, err := filepath.EvalSymlinks(root); err == nil {
+			resolvedRoots = append(resolvedRoots, filepath.Clean(real))
+		} else if abs, err := filepath.Abs(root); err == nil {
+			resolvedRoots = append(resolvedRoots, filepath.Clean(abs))
 		}
-	})
+	}
+	resolvedRootsInit = true
 	return resolvedRoots
+}
+
+func resetResolvedAllowedRoots() {
+	resolvedRootsMu.Lock()
+	resolvedRootsInit = false
+	resolvedRoots = nil
+	resolvedRootsMu.Unlock()
+}
+
+func isBlockedMediaFile(path string) bool {
+	base := strings.ToLower(filepath.Base(path))
+	if base == ".env" || strings.HasPrefix(base, ".env.") {
+		return true
+	}
+	switch base {
+	case "zerog_vapid.json", "zerog_push_subs.json":
+		return true
+	}
+	return false
 }
 
 func getMimeType(filePath string) string {
@@ -137,6 +169,11 @@ func handleMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if isBlockedMediaFile(realTarget) || isBlockedMediaFile(requestedPath) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: sensitive file"})
+		return
+	}
+
 	file, err := os.Open(realTarget)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -155,6 +192,11 @@ func handleMedia(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", getMimeType(realTarget))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	switch strings.ToLower(filepath.Ext(realTarget)) {
+	case ".html", ".htm", ".svg":
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'")
+	}
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Cache-Control", "private, max-age=60")
 

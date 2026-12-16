@@ -1,3 +1,3 @@
-module tailscale_remote_mobile
+module github.com/tuncayka/ZeroG
 
 go 1.22

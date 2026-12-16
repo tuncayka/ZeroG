@@ -86,7 +86,7 @@ func initConfig() {
 		antigravityCLI,
 		projectsDir,
 		projectsAppsDir,
-		dataDir,
+		uploadDir,
 	})
 }
 

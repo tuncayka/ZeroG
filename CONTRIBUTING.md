@@ -11,6 +11,12 @@ All contributors are expected to follow our [Code of Conduct](./CODE_OF_CONDUCT.
 - **Zero external dependencies:** The backend uses only the Go standard library (`go.mod` has no third-party modules) and the frontend uses vanilla HTML, CSS, and JavaScript. Please keep it dependency-free.
 - **Privacy & Localhost-first security:** Never introduce hardcoded user paths, hostnames, credentials, or external telemetry. Keep the server bound strictly to `127.0.0.1`.
 
+## Prerequisites
+
+- **Go 1.22+** (zero third-party Go modules required)
+- **`sqlite3` CLI** (required for running SQLite-backed unit tests in `go test ./...`)
+- **Node.js 20+** (required only for syntax-checking frontend scripts via `node --check`)
+
 ## Local Development
 
 1. Fork the repository and clone your fork.
@@ -19,10 +25,11 @@ All contributors are expected to follow our [Code of Conduct](./CODE_OF_CONDUCT.
 
 ```bash
 go vet ./...
-go test -v ./...
+go test -race -v ./...
 go build -o antigravity-mobile .
 node --check public/app.js
-bash -n start_zerog.sh
+node --check public/sw.js
+bash -n start.sh start_zerog.sh
 ```
 
 ## Opening a Pull Request
@@ -33,4 +40,4 @@ bash -n start_zerog.sh
 
 ## License
 
-By contributing to ZeroG, you agree that your contributions will be licensed under the repository's [PolyForm Noncommercial License 1.0.0](./LICENSE).
+ZeroG is source-available under the [PolyForm Noncommercial License 1.0.0](./LICENSE) (which permits personal and noncommercial use only and does not grant commercial sublicensing rights). By submitting a contribution to ZeroG, you agree that your contributions are licensed under the repository's [PolyForm Noncommercial License 1.0.0](./LICENSE) and that you have the right to grant those terms.

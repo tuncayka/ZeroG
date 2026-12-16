@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -87,11 +88,23 @@ func TestFilterListConversationsSQLite(t *testing.T) {
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "conversation_summaries.db")
 
+	origChatLinksFile := chatLinksFile
+	origCustomTitlesFile := customTitlesFile
+	chatLinksFile = filepath.Join(tmpDir, "chat_links.json")
+	customTitlesFile = filepath.Join(tmpDir, "custom_titles.json")
+	t.Cleanup(func() {
+		chatLinksFile = origChatLinksFile
+		customTitlesFile = origCustomTitlesFile
+	})
+
+	const linkedShadowID = "shadow-linked-cli-1"
+	if err := os.WriteFile(chatLinksFile, []byte(`{"real-1":"`+linkedShadowID+`"}`), 0o600); err != nil {
+		t.Fatalf("failed to seed chat links file: %v", err)
+	}
+
 	hiddenFromFile := getHiddenCLIConversationIDs()
-	var linkedShadowID string
-	for id := range hiddenFromFile {
-		linkedShadowID = id
-		break
+	if !hiddenFromFile[linkedShadowID] {
+		t.Fatalf("expected seeded shadow ID %q in hidden CLI map, got %+v", linkedShadowID, hiddenFromFile)
 	}
 
 	schemaAndSeed := `
@@ -117,11 +130,9 @@ INSERT INTO conversation_summaries VALUES
 ('cont-2', '', 0, '[Önceki masaüstü sohbetinden devam ediyorsun ("Another")', 'Normal preview', 3, '2026-11-24T18:25:00Z', '[]', 'done', '', 'antigravity'),
 ('cli-src-1', '', 0, '', 'GÖREV (tek): Claude agy task', 3, '2026-11-24T18:25:30Z', '[]', 'done', 'CORTEX_TRAJECTORY_SOURCE_CLI', 'antigravity'),
 ('cli-dir-1', '', 0, '', 'HEDEF: Another CLI task', 3, '2026-11-24T18:25:45Z', '[]', 'done', '', 'antigravity-cli'),
-('real-2', '', 0, '', 'Actual user question', 1, '2026-11-24T18:26:00Z', '[]', 'done', '', 'antigravity');
+('real-2', '', 0, '', 'Actual user question', 1, '2026-11-24T18:26:00Z', '[]', 'done', '', 'antigravity'),
+('` + escapeSQLString(linkedShadowID) + `', '', 0, 'Shadow Linked Chat', 'Already merged', 5, '2026-11-24T18:27:00Z', '[]', 'done', '', 'antigravity');
 `
-	if linkedShadowID != "" {
-		schemaAndSeed += "INSERT INTO conversation_summaries VALUES ('" + escapeSQLString(linkedShadowID) + "', '', 0, 'Shadow Linked Chat', 'Already merged', 5, '2026-11-24T18:27:00Z', '[]', 'done', '', 'antigravity');\n"
-	}
 
 	cmd := exec.Command(sqlite3Bin, dbPath, schemaAndSeed)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -130,7 +141,7 @@ INSERT INTO conversation_summaries VALUES
 
 	origDirs := antigravityDirs
 	antigravityDirs = []string{tmpDir}
-	defer func() { antigravityDirs = origDirs }()
+	t.Cleanup(func() { antigravityDirs = origDirs })
 
 	got := listConversations("", 50, false)
 	if len(got) != 2 {
@@ -140,7 +151,7 @@ INSERT INTO conversation_summaries VALUES
 		t.Fatalf("unexpected conversation IDs: %+v", got)
 	}
 	for _, c := range got {
-		if c.ID == linkedShadowID && linkedShadowID != "" {
+		if c.ID == linkedShadowID {
 			t.Fatalf("linked shadow conversation %s should have been filtered out", linkedShadowID)
 		}
 		if strings.HasPrefix(strings.TrimSpace(c.Title), desktopContinuePrefix) ||
