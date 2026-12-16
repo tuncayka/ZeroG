@@ -168,49 +168,31 @@ func classifyFileKind(name string, isDir bool) string {
 	return "file"
 }
 
-func resolvePathInWorkspace(ws, rawRel string, allowEmpty bool) (realTarget string, cleanRel string, status int, errMsg string) {
+func normalizeWorkspaceRelPath(rawRel string, allowEmpty bool) (cleanRel string, status int, errMsg string) {
 	rel := strings.TrimSpace(rawRel)
 	if rel == "" || rel == "." {
 		if !allowEmpty {
-			return "", "", http.StatusBadRequest, "Missing path parameter"
+			return "", http.StatusBadRequest, "Missing path parameter"
 		}
-		return ws, "", http.StatusOK, ""
+		return "", http.StatusOK, ""
 	}
 
-	if strings.Contains(rel, "\x00") || strings.Contains(rel, "..") || filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, "\\") {
-		return "", "", http.StatusForbidden, "Forbidden: invalid path"
+	if strings.Contains(rel, "\x00") || filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, "\\") {
+		return "", http.StatusForbidden, "Forbidden: invalid path"
 	}
 
-	cleaned := filepath.Clean(rel)
+	cleaned := filepath.Clean(filepath.FromSlash(rel))
 	if cleaned == "." {
 		if !allowEmpty {
-			return "", "", http.StatusBadRequest, "Missing path parameter"
+			return "", http.StatusBadRequest, "Missing path parameter"
 		}
-		return ws, "", http.StatusOK, ""
+		return "", http.StatusOK, ""
 	}
-	if cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(os.PathSeparator)) {
-		return "", "", http.StatusForbidden, "Forbidden: path escapes workspace"
-	}
-
-	candidate := filepath.Clean(filepath.Join(ws, cleaned))
-	sep := string(os.PathSeparator)
-	if candidate != ws && !strings.HasPrefix(candidate, ws+sep) {
-		return "", "", http.StatusForbidden, "Forbidden: path outside workspace"
+	if !filepath.IsLocal(cleaned) {
+		return "", http.StatusForbidden, "Forbidden: path escapes workspace"
 	}
 
-	resolved, err := filepath.EvalSymlinks(candidate)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", "", http.StatusNotFound, "Path not found"
-		}
-		return "", "", http.StatusForbidden, "Forbidden: invalid path"
-	}
-	resolved = filepath.Clean(resolved)
-	if resolved != ws && !strings.HasPrefix(resolved, ws+sep) {
-		return "", "", http.StatusForbidden, "Forbidden: symlink escapes workspace"
-	}
-
-	return resolved, filepath.ToSlash(cleaned), http.StatusOK, ""
+	return filepath.ToSlash(cleaned), http.StatusOK, ""
 }
 
 func handleListFiles(w http.ResponseWriter, r *http.Request) {
@@ -225,13 +207,25 @@ func handleListFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	targetDir, relPath, status, errMsg := resolvePathInWorkspace(ws, r.URL.Query().Get("path"), true)
+	relPath, status, errMsg := normalizeWorkspaceRelPath(r.URL.Query().Get("path"), true)
 	if errMsg != "" {
 		writeJSON(w, status, map[string]string{"error": errMsg})
 		return
 	}
 
-	info, err := os.Stat(targetDir)
+	root, err := os.OpenRoot(ws)
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
+		return
+	}
+	defer root.Close()
+
+	rootRel := "."
+	if relPath != "" {
+		rootRel = filepath.FromSlash(relPath)
+	}
+
+	dirFile, err := root.Open(rootRel)
 	if err != nil {
 		if os.IsNotExist(err) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Directory not found"})
@@ -240,12 +234,19 @@ func handleListFiles(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
 		return
 	}
+	defer dirFile.Close()
+
+	info, err := dirFile.Stat()
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
+		return
+	}
 	if !info.IsDir() {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Path is not a directory"})
 		return
 	}
 
-	dirEntries, err := os.ReadDir(targetDir)
+	dirEntries, err := dirFile.ReadDir(-1)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to read directory"})
 		return
@@ -258,26 +259,35 @@ func handleListFiles(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		absEntry := filepath.Join(targetDir, name)
+		relEntry := name
+		if relPath != "" {
+			relEntry = relPath + "/" + name
+		}
+		absEntry := filepath.Join(ws, filepath.FromSlash(relEntry))
 		isDir := de.IsDir()
 		var size int64
 
 		if de.Type()&os.ModeSymlink != 0 {
-			if st, err := os.Stat(absEntry); err == nil {
+			resolved, err := filepath.EvalSymlinks(absEntry)
+			if err != nil {
+				continue
+			}
+			relToWs, relErr := filepath.Rel(ws, filepath.Clean(resolved))
+			if relErr != nil || !filepath.IsLocal(relToWs) {
+				continue
+			}
+			if st, err := root.Stat(relToWs); err == nil {
 				isDir = st.IsDir()
 				if !isDir {
 					size = st.Size()
 				}
+			} else {
+				continue
 			}
 		} else if !isDir {
 			if st, err := de.Info(); err == nil {
 				size = st.Size()
 			}
-		}
-
-		relEntry := name
-		if relPath != "" {
-			relEntry = relPath + "/" + name
 		}
 
 		entry := FileEntry{
@@ -324,13 +334,20 @@ func handleReadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	realTarget, relPath, status, errMsg := resolvePathInWorkspace(ws, r.URL.Query().Get("path"), false)
+	relPath, status, errMsg := normalizeWorkspaceRelPath(r.URL.Query().Get("path"), false)
 	if errMsg != "" {
 		writeJSON(w, status, map[string]string{"error": errMsg})
 		return
 	}
 
-	f, err := os.Open(realTarget)
+	root, err := os.OpenRoot(ws)
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
+		return
+	}
+	defer root.Close()
+
+	f, err := root.Open(filepath.FromSlash(relPath))
 	if err != nil {
 		if os.IsNotExist(err) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "File not found"})
@@ -389,7 +406,8 @@ func handleReadFile(w http.ResponseWriter, r *http.Request) {
 		truncated = false
 	}
 
-	name := filepath.Base(realTarget)
+	absTarget := filepath.Join(ws, filepath.FromSlash(relPath))
+	name := filepath.Base(relPath)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"path":      relPath,
 		"name":      name,
@@ -397,7 +415,7 @@ func handleReadFile(w http.ResponseWriter, r *http.Request) {
 		"binary":    isBinary,
 		"truncated": truncated,
 		"content":   content,
-		"url":       "/api/media?path=" + url.QueryEscape(realTarget),
+		"url":       "/api/media?path=" + url.QueryEscape(absTarget),
 		"kind":      classifyFileKind(name, false),
 	})
 }
@@ -425,33 +443,35 @@ func handleProjectMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	root, err := os.OpenRoot(ws)
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
+		return
+	}
+	defer root.Close()
+
 	items := make([]ProjectMediaItem, 0, 32)
-	_ = filepath.WalkDir(ws, func(path string, d fs.DirEntry, walkErr error) error {
+	_ = fs.WalkDir(root.FS(), ".", func(slashRel string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if d != nil && d.IsDir() {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
 			return nil
 		}
 
-		rel, err := filepath.Rel(ws, path)
-		if err != nil {
-			return nil
-		}
-		if rel == "." {
+		if slashRel == "." {
 			return nil
 		}
 
-		slashRel := filepath.ToSlash(rel)
 		depth := strings.Count(slashRel, "/") + 1
 
 		if d.IsDir() {
 			name := d.Name()
 			if projectMediaSkipDirs[name] || strings.HasPrefix(name, ".") {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
 			if depth > maxProjectMediaDepth {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
 			return nil
 		}
@@ -466,13 +486,14 @@ func handleProjectMedia(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 
+		absPath := filepath.Join(ws, filepath.FromSlash(slashRel))
 		modTime := info.ModTime()
 		items = append(items, ProjectMediaItem{
 			Name:     d.Name(),
 			RelPath:  slashRel,
-			Path:     path,
-			URL:      "/api/media?path=" + url.QueryEscape(path),
-			MimeType: getMimeType(path),
+			Path:     absPath,
+			URL:      "/api/media?path=" + url.QueryEscape(absPath),
+			MimeType: getMimeType(d.Name()),
 			Size:     info.Size(),
 			Kind:     kind,
 			ModTime:  modTime.UTC().Format(time.RFC3339),

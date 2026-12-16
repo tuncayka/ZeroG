@@ -46,12 +46,18 @@ func validateGitWorkspace(raw string) (string, bool) {
 	}
 	realWs = filepath.Clean(realWs)
 
-	sep := string(os.PathSeparator)
-	if realWs != appsRoot && !strings.HasPrefix(realWs, appsRoot+sep) {
+	rel, err := filepath.Rel(appsRoot, realWs)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return "", false
 	}
 
-	info, err := os.Stat(realWs)
+	root, err := os.OpenRoot(appsRoot)
+	if err != nil {
+		return "", false
+	}
+	defer root.Close()
+
+	info, err := root.Stat(rel)
 	if err != nil || !info.IsDir() {
 		return "", false
 	}
@@ -59,7 +65,7 @@ func validateGitWorkspace(raw string) (string, bool) {
 }
 
 func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	fullArgs := append([]string{"-c", "core.quotepath=false"}, args...)
+	fullArgs := append([]string{"--literal-pathspecs", "-c", "core.quotepath=false"}, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8", "GIT_TERMINAL_PROMPT=0")
@@ -174,20 +180,18 @@ func truncateUTF8(s string, maxBytes int) (string, bool) {
 }
 
 func formatUntrackedFileDiff(ws, relFile string) (string, bool, error) {
-	target := filepath.Clean(filepath.Join(ws, relFile))
-	sep := string(os.PathSeparator)
-	if !strings.HasPrefix(target, ws+sep) {
+	cleanRel := filepath.Clean(filepath.FromSlash(relFile))
+	if cleanRel == "." || !filepath.IsLocal(cleanRel) {
 		return "", false, fmt.Errorf("invalid path")
 	}
-	if realTarget, err := filepath.EvalSymlinks(target); err == nil {
-		realTarget = filepath.Clean(realTarget)
-		if !strings.HasPrefix(realTarget, ws+sep) {
-			return "", false, fmt.Errorf("symlink escapes workspace")
-		}
-		target = realTarget
-	}
 
-	f, err := os.Open(target)
+	root, err := os.OpenRoot(ws)
+	if err != nil {
+		return "", false, err
+	}
+	defer root.Close()
+
+	f, err := root.Open(cleanRel)
 	if err != nil {
 		return "", false, err
 	}
