@@ -389,7 +389,7 @@
       'handoff.badgeCopied': '✓ Copied to clipboard — Cmd+V on Mac',
       'handoff.badgeManual': 'Tap the button below to copy',
       'handoff.charCount': '{count} chars',
-      'handoff.hintHtml': 'Transfers from iPhone to Mac via Apple Universal Clipboard. Paste into a new Antigravity Desktop chat with <strong>Cmd+V</strong>.',
+      'handoff.hint': 'Transfers from iPhone to Mac via Apple Universal Clipboard. Paste into a new Antigravity Desktop chat with {shortcut}.',
       'handoff.textareaAria': 'Desktop handoff text',
       'handoff.copyAgain': '📋 Copy Again',
       'handoff.copyToClipboard': '📋 Copy to Clipboard',
@@ -809,7 +809,7 @@
       'handoff.badgeCopied': "✓ Panoya kopyalandı — Mac'te Cmd+V",
       'handoff.badgeManual': 'Kopyalamak için aşağıdaki butona dokun',
       'handoff.charCount': '{count} karakter',
-      'handoff.hintHtml': "Apple Evrensel Pano ile iPhone'dan Mac'e aktarılır. Antigravity Masaüstü'nde yeni sohbete <strong>Cmd+V</strong> ile yapıştırabilirsin.",
+      'handoff.hint': "Apple Evrensel Pano ile iPhone'dan Mac'e aktarılır. Antigravity Masaüstü'nde yeni sohbete {shortcut} ile yapıştırabilirsin.",
       'handoff.textareaAria': 'Masaüstü devir metni',
       'handoff.copyAgain': '📋 Tekrar Kopyala',
       'handoff.copyToClipboard': '📋 Panoya Kopyala',
@@ -902,10 +902,22 @@
       if (key) node.textContent = t(key);
     }
 
-    const htmlNodes = scope.querySelectorAll('[data-i18n-html]');
-    for (const node of htmlNodes) {
-      const key = node.getAttribute('data-i18n-html');
-      if (key) node.innerHTML = t(key);
+    const strongNodes = scope.querySelectorAll('[data-i18n-strong]');
+    for (const node of strongNodes) {
+      const key = node.getAttribute('data-i18n-strong');
+      if (!key) continue;
+      const doc = node.ownerDocument || document;
+      const parts = String(t(key)).split('{shortcut}');
+      const children = [];
+      parts.forEach((part, index) => {
+        if (part) children.push(doc.createTextNode(part));
+        if (index < parts.length - 1) {
+          const strong = doc.createElement('strong');
+          strong.textContent = 'Cmd+V';
+          children.push(strong);
+        }
+      });
+      node.replaceChildren(...children);
     }
 
     const placeholderNodes = scope.querySelectorAll('[data-i18n-placeholder]');

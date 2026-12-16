@@ -131,15 +131,39 @@ func isSupportedArtifactExt(filePath string) bool {
 	return getArtifactKind(filePath) != "file"
 }
 
-func isPathWithinAllowedRoots(realTarget string) bool {
-	cleanTarget := filepath.Clean(realTarget)
-	sep := string(os.PathSeparator)
+func isLexicalPathUnderAllowedRoots(requestedPath string) bool {
+	if !filepath.IsAbs(requestedPath) {
+		return false
+	}
+	cleanTarget := filepath.Clean(requestedPath)
+	for _, root := range allowedMediaRoots {
+		cleanRoot := filepath.Clean(root)
+		if rel, err := filepath.Rel(cleanRoot, cleanTarget); err == nil && filepath.IsLocal(rel) {
+			return true
+		}
+	}
 	for _, root := range getResolvedAllowedRoots() {
-		if cleanTarget == root || strings.HasPrefix(cleanTarget, root+sep) {
+		if rel, err := filepath.Rel(root, cleanTarget); err == nil && filepath.IsLocal(rel) {
 			return true
 		}
 	}
 	return false
+}
+
+func findAllowedMediaRoot(realTarget string) (string, string, bool) {
+	cleanTarget := filepath.Clean(realTarget)
+	for _, root := range getResolvedAllowedRoots() {
+		rel, err := filepath.Rel(root, cleanTarget)
+		if err == nil && rel != "." && filepath.IsLocal(rel) {
+			return root, rel, true
+		}
+	}
+	return "", "", false
+}
+
+func isPathWithinAllowedRoots(realTarget string) bool {
+	_, _, ok := findAllowedMediaRoot(realTarget)
+	return ok
 }
 
 func handleMedia(w http.ResponseWriter, r *http.Request) {
@@ -154,17 +178,19 @@ func handleMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	realTarget, err := filepath.EvalSymlinks(requestedPath)
+	if !isLexicalPathUnderAllowedRoots(requestedPath) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: path outside allowed directories"})
+		return
+	}
+
+	realTarget, err := filepath.EvalSymlinks(filepath.Clean(requestedPath))
 	if err != nil {
-		if os.IsNotExist(err) {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "File not found"})
-			return
-		}
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: invalid path"})
 		return
 	}
 
-	if !isPathWithinAllowedRoots(realTarget) {
+	rootDir, relPath, ok := findAllowedMediaRoot(realTarget)
+	if !ok {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden: path outside allowed directories"})
 		return
 	}
@@ -174,12 +200,15 @@ func handleMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	file, err := os.Open(realTarget)
+	root, err := os.OpenRoot(rootDir)
 	if err != nil {
-		if os.IsNotExist(err) {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "File not found"})
-			return
-		}
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
+		return
+	}
+	defer root.Close()
+
+	file, err := root.Open(relPath)
+	if err != nil {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
 		return
 	}

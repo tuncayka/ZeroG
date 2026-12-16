@@ -29,7 +29,8 @@ import (
 )
 
 const (
-	pushRecordMax = 4096
+	pushRecordMax    = 4096
+	maxPushPlaintext = pushRecordMax - 86 - 17 // 3993 bytes: 4096 body cap - 86-byte RFC 8291 header - 16-byte AES-GCM tag - 1-byte delimiter
 )
 
 type VAPIDKeys struct {
@@ -217,6 +218,9 @@ func hkdfExpand(prk, info []byte, length int) []byte {
 
 // RFC 8291 aes128gcm payload encryption
 func encryptWebPushPayload(sub PushSubscription, plaintext []byte) ([]byte, error) {
+	if len(plaintext) > maxPushPlaintext {
+		return nil, fmt.Errorf("push payload too large: %d bytes (max %d)", len(plaintext), maxPushPlaintext)
+	}
 	uaPubBytes, err := decodeBase64URL(sub.Keys.P256dh)
 	if err != nil {
 		return nil, fmt.Errorf("invalid p256dh: %w", err)

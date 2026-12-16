@@ -13,7 +13,7 @@ All contributors are expected to follow our [Code of Conduct](./CODE_OF_CONDUCT.
 
 ## Prerequisites
 
-- **Go 1.22+** (zero third-party Go modules required)
+- **Go 1.24+** (zero third-party Go modules required)
 - **`sqlite3` CLI** (required for running SQLite-backed unit tests in `go test ./...`)
 - **Node.js 20+** (required only for syntax-checking frontend scripts via `node --check`)
 

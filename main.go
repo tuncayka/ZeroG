@@ -170,29 +170,38 @@ func serveStatic(publicDir string, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	root, err := os.OpenRoot(cleanPublic)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer root.Close()
+
 	rel := strings.TrimPrefix(r.URL.Path, "/")
 	if rel == "" {
 		rel = "index.html"
+	} else {
+		rel = filepath.Clean(filepath.FromSlash(rel))
+		if rel == "." {
+			rel = "index.html"
+		}
 	}
-
-	candidate := filepath.Clean(filepath.Join(cleanPublic, rel))
-	sep := string(os.PathSeparator)
-	if candidate != cleanPublic && !strings.HasPrefix(candidate, cleanPublic+sep) {
+	if !filepath.IsLocal(rel) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
-	target := candidate
-	info, err := os.Stat(target)
+	target := rel
+	info, err := root.Stat(target)
 	if err == nil && info.IsDir() {
 		target = filepath.Join(target, "index.html")
-		info, err = os.Stat(target)
+		info, err = root.Stat(target)
 	}
 	if err != nil {
 		// SPA fallback to index.html when path has no file extension
 		if filepath.Ext(rel) == "" {
-			target = filepath.Join(cleanPublic, "index.html")
-			info, err = os.Stat(target)
+			target = "index.html"
+			info, err = root.Stat(target)
 		}
 		if err != nil || info.IsDir() {
 			http.NotFound(w, r)
@@ -200,7 +209,7 @@ func serveStatic(publicDir string, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	f, err := os.Open(target)
+	f, err := root.Open(target)
 	if err != nil {
 		http.NotFound(w, r)
 		return

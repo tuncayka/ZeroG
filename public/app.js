@@ -394,13 +394,19 @@ const LOCAL_BINARY_EXTS = new Set([
   '.sqlite', '.db', '.docx', '.xlsx', '.pptx',
 ]);
 
+const HTML_ENTITY_MAP = {
+  '&amp;': '&',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&lt;': '<',
+  '&gt;': '>',
+};
+
 function decodeHtmlEntities(str) {
-  return String(str ?? '')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+  return String(str ?? '').replace(
+    /&(?:amp|quot|#39|lt|gt);/g,
+    (entity) => HTML_ENTITY_MAP[entity]
+  );
 }
 
 function extractLocalAllowedPath(rawUrl) {

@@ -614,11 +614,16 @@ func stopAllChats() {
 	}
 }
 
-func validateAttachmentPaths(attachments []ChatAttachment) ([]string, error) {
+type validatedAttachment struct {
+	Path string
+	Size int64
+}
+
+func validateAttachmentPaths(attachments []ChatAttachment) ([]validatedAttachment, error) {
 	if len(attachments) == 0 {
 		return nil, nil
 	}
-	valid := make([]string, 0, len(attachments))
+	valid := make([]validatedAttachment, 0, len(attachments))
 	for _, att := range attachments {
 		raw := strings.TrimSpace(att.Path)
 		if raw == "" {
@@ -635,7 +640,10 @@ func validateAttachmentPaths(attachments []ChatAttachment) ([]string, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("attachment must be a regular file")
 		}
-		valid = append(valid, realPath)
+		valid = append(valid, validatedAttachment{
+			Path: realPath,
+			Size: info.Size(),
+		})
 	}
 	return valid, nil
 }
@@ -663,22 +671,18 @@ func formatAttachmentMB(size int64) string {
 	return fmt.Sprintf("%.1f MB", mb)
 }
 
-func buildAttachmentPromptPrefix(validAttachments []string) string {
+func buildAttachmentPromptPrefix(validAttachments []validatedAttachment) string {
 	if len(validAttachments) == 0 {
 		return ""
 	}
 	var safeInspect []string
 	var heavyFiles []string
 
-	for _, p := range validAttachments {
-		var size int64
-		if info, err := os.Stat(p); err == nil {
-			size = info.Size()
-		}
-		if isVideoOrHeavyMediaExt(p) || size > inlineSafeAttachmentMaxBytes {
-			heavyFiles = append(heavyFiles, fmt.Sprintf("%s (%s)", p, formatAttachmentMB(size)))
+	for _, att := range validAttachments {
+		if isVideoOrHeavyMediaExt(att.Path) || att.Size > inlineSafeAttachmentMaxBytes {
+			heavyFiles = append(heavyFiles, fmt.Sprintf("%s (%s)", att.Path, formatAttachmentMB(att.Size)))
 		} else {
-			safeInspect = append(safeInspect, p)
+			safeInspect = append(safeInspect, att.Path)
 		}
 	}
 

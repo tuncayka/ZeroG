@@ -48,7 +48,7 @@ Open via the top-bar **Project Panel** button (or by swiping from the right edge
 
 ### 1. Prerequisites
 
-* **Go 1.22+** (no external Go modules required)
+* **Go 1.24+** (no external Go modules required)
 * **`sqlite3` CLI** (pre-installed on macOS; on Linux, `sudo apt install sqlite3` or equivalent)
 * **Google Antigravity (`agy` CLI)** installed and signed in on the host machine
 * **Tailscale** installed and signed into the same Tailnet on both the host machine and your mobile device

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/ecdh"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -333,6 +335,22 @@ func TestHandleMediaSecurity(t *testing.T) {
 			t.Errorf("sensitive file %s: got status %d, want 403", name, rec.Code)
 		}
 	}
+
+	// Nonexistent paths (both inside and outside allowed roots) must return 403 (no existence oracle)
+	outsideDir := t.TempDir()
+	nonexistentPaths := []string{
+		filepath.Join(tmpRoot, "does-not-exist.txt"),
+		filepath.Join(outsideDir, "does-not-exist.txt"),
+		"/etc/nonexistent-zerog-probe",
+	}
+	for _, p := range nonexistentPaths {
+		req := httptest.NewRequest(http.MethodGet, "/api/media?path="+url.QueryEscape(p), nil)
+		rec := httptest.NewRecorder()
+		handleMedia(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("nonexistent path %q: got status %d, want 403", p, rec.Code)
+		}
+	}
 }
 
 func TestAllowedMediaRootsUsesUploadDirNotDataDir(t *testing.T) {
@@ -487,5 +505,154 @@ func TestCappedSyncBufferRaceAndCap(t *testing.T) {
 	wg.Wait()
 	if got := len(buf.String()); got != 128 {
 		t.Errorf("capped buffer length = %d, want 128", got)
+	}
+}
+
+func TestEncryptWebPushPayloadSizeLimit(t *testing.T) {
+	uaPriv, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	authSecret := make([]byte, 16)
+	if _, err := rand.Read(authSecret); err != nil {
+		t.Fatalf("rand.Read: %v", err)
+	}
+	sub := PushSubscription{
+		Endpoint: "https://93.184.216.34/push/sub-1",
+		Keys: PushSubscriptionKeys{
+			P256dh: base64.RawURLEncoding.EncodeToString(uaPriv.PublicKey().Bytes()),
+			Auth:   base64.RawURLEncoding.EncodeToString(authSecret),
+		},
+	}
+
+	if maxPushPlaintext != 3993 {
+		t.Fatalf("maxPushPlaintext = %d, want 3993", maxPushPlaintext)
+	}
+
+	// Exact limit (3993 bytes) must succeed and produce a <= 4096 byte body
+	body, err := encryptWebPushPayload(sub, bytes.Repeat([]byte("a"), maxPushPlaintext))
+	if err != nil {
+		t.Fatalf("encryptWebPushPayload at maxPushPlaintext failed: %v", err)
+	}
+	if len(body) > pushRecordMax {
+		t.Errorf("encrypted body length = %d, want <= %d", len(body), pushRecordMax)
+	}
+
+	// Over limit (3994 bytes) must be rejected
+	if _, err := encryptWebPushPayload(sub, bytes.Repeat([]byte("a"), maxPushPlaintext+1)); err == nil {
+		t.Fatalf("expected error for plaintext > %d bytes, got nil", maxPushPlaintext)
+	}
+}
+
+func TestHandleListFilesSkipsEscapingSymlink(t *testing.T) {
+	appsDir := t.TempDir()
+	outsideDir := t.TempDir()
+	wsDir := filepath.Join(appsDir, "demo-ws")
+	if err := os.MkdirAll(wsDir, 0o755); err != nil {
+		t.Fatalf("mkdir wsDir: %v", err)
+	}
+
+	insideFile := filepath.Join(wsDir, "hello.txt")
+	if err := os.WriteFile(insideFile, []byte("hello"), 0o600); err != nil {
+		t.Fatalf("write insideFile: %v", err)
+	}
+	outsideFile := filepath.Join(outsideDir, "secret.txt")
+	if err := os.WriteFile(outsideFile, []byte("top-secret"), 0o600); err != nil {
+		t.Fatalf("write outsideFile: %v", err)
+	}
+
+	if err := os.Symlink(insideFile, filepath.Join(wsDir, "internal-link.txt")); err != nil {
+		t.Fatalf("symlink internal: %v", err)
+	}
+	if err := os.Symlink(outsideFile, filepath.Join(wsDir, "escape-link.txt")); err != nil {
+		t.Fatalf("symlink escape: %v", err)
+	}
+
+	origAppsDir := projectsAppsDir
+	projectsAppsDir = appsDir
+	t.Cleanup(func() {
+		projectsAppsDir = origAppsDir
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/files?workspace="+url.QueryEscape(wsDir), nil)
+	rec := httptest.NewRecorder()
+	handleListFiles(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("handleListFiles status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	}
+
+	var resp struct {
+		Entries []FileEntry `json:"entries"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+
+	seen := make(map[string]bool, len(resp.Entries))
+	for _, e := range resp.Entries {
+		seen[e.Name] = true
+	}
+	if !seen["hello.txt"] {
+		t.Errorf("expected hello.txt in entries: %+v", resp.Entries)
+	}
+	if !seen["internal-link.txt"] {
+		t.Errorf("expected internal-link.txt in entries: %+v", resp.Entries)
+	}
+	if seen["escape-link.txt"] {
+		t.Errorf("escaping symlink escape-link.txt must be skipped, got entries: %+v", resp.Entries)
+	}
+}
+
+func TestServeStaticOpenRoot(t *testing.T) {
+	pubDir := t.TempDir()
+	outsideDir := t.TempDir()
+
+	if err := os.WriteFile(filepath.Join(pubDir, "index.html"), []byte("<html>root</html>"), 0o600); err != nil {
+		t.Fatalf("write index.html: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(pubDir, "app.js"), []byte("console.log('ok');"), 0o600); err != nil {
+		t.Fatalf("write app.js: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(pubDir, "sub"), 0o755); err != nil {
+		t.Fatalf("mkdir sub: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(pubDir, "sub", "index.html"), []byte("<html>sub</html>"), 0o600); err != nil {
+		t.Fatalf("write sub/index.html: %v", err)
+	}
+	outsideSecret := filepath.Join(outsideDir, "secret.txt")
+	if err := os.WriteFile(outsideSecret, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("write outsideSecret: %v", err)
+	}
+	if err := os.Symlink(outsideSecret, filepath.Join(pubDir, "escape.txt")); err != nil {
+		t.Fatalf("symlink escape.txt: %v", err)
+	}
+
+	cases := []struct {
+		name       string
+		path       string
+		wantStatus int
+		wantBody   string
+	}{
+		{name: "root index", path: "/", wantStatus: http.StatusOK, wantBody: "<html>root</html>"},
+		{name: "static js", path: "/app.js", wantStatus: http.StatusOK, wantBody: "console.log('ok');"},
+		{name: "subdir index", path: "/sub", wantStatus: http.StatusOK, wantBody: "<html>sub</html>"},
+		{name: "spa fallback", path: "/chat/123", wantStatus: http.StatusOK, wantBody: "<html>root</html>"},
+		{name: "missing asset", path: "/missing.js", wantStatus: http.StatusNotFound},
+		{name: "path traversal", path: "/../secret.txt", wantStatus: http.StatusForbidden},
+		{name: "escaping symlink blocked", path: "/escape.txt", wantStatus: http.StatusNotFound},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3847"+tc.path, nil)
+			rec := httptest.NewRecorder()
+			serveStatic(pubDir, rec, req)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("path %q: got status %d, want %d (body=%q)", tc.path, rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if tc.wantBody != "" && rec.Body.String() != tc.wantBody {
+				t.Errorf("path %q: got body %q, want %q", tc.path, rec.Body.String(), tc.wantBody)
+			}
+		})
 	}
 }
