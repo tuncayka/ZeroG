@@ -1,22 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#151924"/>
-      <stop offset="100%" stop-color="#0b0d12"/>
+      <stop offset="0%" stop-color="#151926"/>
+      <stop offset="100%" stop-color="#090b10"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#8b9aff"/>
-      <stop offset="50%" stop-color="#6366f1"/>
+    <radialGradient id="ambient" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.18"/>
+      <stop offset="60%" stop-color="#22d3ee" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#090b10" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="zg" x1="15%" y1="85%" x2="85%" y2="15%">
+      <stop offset="0%" stop-color="#7c5cff"/>
+      <stop offset="50%" stop-color="#5b7cfa"/>
       <stop offset="100%" stop-color="#22d3ee"/>
     </linearGradient>
-    <linearGradient id="ring" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.15"/>
-      <stop offset="50%" stop-color="#8b9aff" stop-opacity="0.7"/>
-      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.9"/>
-    </linearGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
+
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <ellipse cx="256" cy="264" rx="176" ry="72" transform="rotate(-24 256 264)" fill="none" stroke="url(#ring)" stroke-width="18"/>
-  <path d="M256 108 L368 378 L314 378 L288 312 L224 312 L198 378 L144 378 Z M256 184 L236 266 L276 266 Z" fill="url(#accent)" fill-rule="evenodd"/>
-  <circle cx="388" cy="186" r="18" fill="#22d3ee"/>
+  <rect width="512" height="512" rx="112" fill="url(#ambient)"/>
+
+  <!-- Broken luminous eclipse ring with upper-right orbital gap -->
+  <path
+    d="M 416 194 A 172 172 0 1 1 344 108"
+    fill="none"
+    stroke="url(#zg)"
+    stroke-width="16"
+    stroke-linecap="round"
+    filter="url(#glow)"
+  />
+
+  <!-- Orbiting cyan satellite dot -->
+  <circle cx="388" cy="134" r="18" fill="#22d3ee" filter="url(#glow)"/>
+
+  <!-- Bold geometric Z monogram -->
+  <path
+    d="M 192 176 L 336 176 L 314 218 L 244 294 L 334 294 L 312 336 L 176 336 L 198 294 L 268 218 L 178 218 Z"
+    fill="url(#zg)"
+    filter="url(#glow)"
+  />
 </svg>
