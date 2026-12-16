@@ -1,3 +1,14 @@
+<p align="center">
+  <img src="./docs/assets/zerog-banner.jpg" alt="ZeroG — Mobile PWA for Local Antigravity over Tailscale" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/tuncayka/ZeroG/actions/workflows/ci.yml"><img src="https://github.com/tuncayka/ZeroG/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Go-1.24%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.24+">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-6366f1" alt="PolyForm Noncommercial 1.0.0"></a>
+  <a href="https://github.com/sponsors/tuncayka"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=github-sponsors&logoColor=white" alt="Sponsor"></a>
+</p>
+
 # ZeroG — Tailscale Remote Mobile for Antigravity
 
 **ZeroG** is a **zero-dependency Go + Mobile PWA** that lets you securely access your local **Google Antigravity** environment from your iPhone or any mobile device over your private **Tailscale** network.
