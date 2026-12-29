@@ -14,8 +14,89 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
+
+type idleWatchdog struct {
+	touchCh  chan struct{}
+	stopCh   chan struct{}
+	timedOut atomic.Bool
+	stopOnce sync.Once
+}
+
+func startIdleWatchdog(timeout time.Duration, isPaused func() bool, onTimeout func()) *idleWatchdog {
+	w := &idleWatchdog{
+		touchCh: make(chan struct{}, 1),
+		stopCh:  make(chan struct{}),
+	}
+	if timeout <= 0 {
+		return w
+	}
+	go func() {
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		for {
+			select {
+			case <-w.touchCh:
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				timer.Reset(timeout)
+			case <-timer.C:
+				if isPaused != nil && isPaused() {
+					timer.Reset(timeout)
+					continue
+				}
+				w.timedOut.Store(true)
+				if onTimeout != nil {
+					onTimeout()
+				}
+				return
+			case <-w.stopCh:
+				return
+			}
+		}
+	}()
+	return w
+}
+
+func (w *idleWatchdog) Touch() {
+	if w == nil {
+		return
+	}
+	select {
+	case w.touchCh <- struct{}{}:
+	default:
+	}
+}
+
+func (w *idleWatchdog) Stop() {
+	if w == nil {
+		return
+	}
+	w.stopOnce.Do(func() {
+		close(w.stopCh)
+	})
+}
+
+func (w *idleWatchdog) TimedOut() bool {
+	if w == nil {
+		return false
+	}
+	return w.timedOut.Load()
+}
+
+func formatIdleTimeoutMessage(timeout time.Duration) string {
+	if timeout >= time.Minute {
+		mins := int(timeout / time.Minute)
+		return fmt.Sprintf("Request timed out after %d minutes of inactivity.", mins)
+	}
+	return "Request timed out due to inactivity."
+}
 
 const (
 	acpAppDataDesktop = "antigravity"
@@ -708,7 +789,16 @@ func runACPChatJob(
 		}
 	}
 
-	// Terminate child cleanly on timeout or explicit stop/shutdown
+	idleTimeout := getChatIdleTimeout()
+	watchdog := startIdleWatchdog(idleTimeout, func() bool {
+		jobsMu.Lock()
+		waiting := entry.job.PendingPermission != nil
+		jobsMu.Unlock()
+		return waiting
+	}, cancel)
+	defer watchdog.Stop()
+
+	// Terminate child cleanly on idle timeout or explicit stop/shutdown
 	go func() {
 		select {
 		case <-jobCtx.Done():
@@ -814,8 +904,8 @@ func runACPChatJob(
 		},
 	}, nil)
 	if err != nil {
-		if jobCtx.Err() == context.DeadlineExceeded {
-			failJob("Request timed out after 15 minutes.")
+		if watchdog.TimedOut() {
+			failJob(formatIdleTimeoutMessage(idleTimeout))
 			return
 		}
 		stderrStr := strings.TrimSpace(stripANSI(stderrBuf.String()))
@@ -830,6 +920,7 @@ func runACPChatJob(
 		failJob(rpcErr.Message)
 		return
 	}
+	watchdog.Touch()
 
 	// 2. Resume existing session or create a new session in shared appDataDir
 	var sessRes acpSessionResult
@@ -909,8 +1000,10 @@ func runACPChatJob(
 	var fullText strings.Builder
 	var fullThinking strings.Builder
 	toolNames := make(map[string]string)
+	watchdog.Touch()
 
 	onUpdate := func(up acpUpdateParams) {
+		watchdog.Touch()
 		u := up.Update
 		switch u.SessionUpdate {
 		case "agent_message_chunk":
@@ -964,8 +1057,8 @@ func runACPChatJob(
 	}, onUpdate)
 
 	if err != nil {
-		if jobCtx.Err() == context.DeadlineExceeded {
-			failJob("Request timed out after 15 minutes.")
+		if watchdog.TimedOut() {
+			failJob(formatIdleTimeoutMessage(idleTimeout))
 			return
 		}
 		jobsMu.Lock()

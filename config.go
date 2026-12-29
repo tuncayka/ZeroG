@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
-	bindHost    = "127.0.0.1"
-	defaultPort = 3847
+	bindHost               = "127.0.0.1"
+	defaultPort            = 3847
+	defaultChatIdleTimeout = 15 * time.Minute
 )
 
 var (
@@ -29,6 +31,7 @@ var (
 	vapidKeyFile     string
 	pushSubsFile     string
 	vapidSubject     string
+	chatIdleTimeout  time.Duration
 
 	antigravityDirs   []string
 	allowedMediaRoots []string
@@ -75,6 +78,8 @@ func initConfig() {
 	if vapidSubject == "" {
 		vapidSubject = "mailto:zerog@example.com"
 	}
+
+	chatIdleTimeout = parseChatIdleTimeout(os.Getenv("ZEROG_CHAT_IDLE_TIMEOUT_MINUTES"))
 
 	antigravityDirs = uniquePaths([]string{
 		antigravityDir,
@@ -204,4 +209,23 @@ func getProjectRoot() string {
 		return wd
 	}
 	return "."
+}
+
+func parseChatIdleTimeout(raw string) time.Duration {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return defaultChatIdleTimeout
+	}
+	mins, err := strconv.Atoi(raw)
+	if err != nil {
+		return defaultChatIdleTimeout
+	}
+	if mins <= 0 {
+		return 0
+	}
+	return time.Duration(mins) * time.Minute
+}
+
+func getChatIdleTimeout() time.Duration {
+	return chatIdleTimeout
 }
