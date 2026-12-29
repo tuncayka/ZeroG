@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestACPClientCallAndStreaming(t *testing.T) {
@@ -348,4 +349,90 @@ func TestACPClientStringRequestIDPermission(t *testing.T) {
 	if permissionReply["id"] != "perm-uuid-42" {
 		t.Fatalf("expected string id echoed back, got: %#v", permissionReply["id"])
 	}
+}
+
+func TestParseChatIdleTimeout(t *testing.T) {
+	if got := parseChatIdleTimeout(""); got != defaultChatIdleTimeout {
+		t.Fatalf("empty = %v, want %v", got, defaultChatIdleTimeout)
+	}
+	if got := parseChatIdleTimeout("0"); got != 0 {
+		t.Fatalf("0 = %v, want 0", got)
+	}
+	if got := parseChatIdleTimeout("-5"); got != 0 {
+		t.Fatalf("-5 = %v, want 0", got)
+	}
+	if got := parseChatIdleTimeout("45"); got != 45*time.Minute {
+		t.Fatalf("45 = %v, want 45m", got)
+	}
+	if got := parseChatIdleTimeout("invalid"); got != defaultChatIdleTimeout {
+		t.Fatalf("invalid = %v, want %v", got, defaultChatIdleTimeout)
+	}
+}
+
+func TestIdleWatchdogResetsOnActivityAndFiresWhenStalled(t *testing.T) {
+	t.Run("resets while active", func(t *testing.T) {
+		fired := make(chan struct{}, 1)
+		w := startIdleWatchdog(120*time.Millisecond, nil, func() {
+			fired <- struct{}{}
+		})
+		defer w.Stop()
+
+		// Touch every 40ms for 240ms (> 2x timeout): must NOT fire.
+		for i := 0; i < 6; i++ {
+			time.Sleep(40 * time.Millisecond)
+			w.Touch()
+		}
+		if w.TimedOut() {
+			t.Fatal("watchdog fired while activity was ongoing")
+		}
+		select {
+		case <-fired:
+			t.Fatal("onTimeout called while active")
+		default:
+		}
+	})
+
+	t.Run("pauses while permission pending", func(t *testing.T) {
+		paused := true
+		fired := make(chan struct{}, 1)
+		w := startIdleWatchdog(60*time.Millisecond, func() bool { return paused }, func() {
+			fired <- struct{}{}
+		})
+		defer w.Stop()
+
+		time.Sleep(160 * time.Millisecond)
+		if w.TimedOut() {
+			t.Fatal("watchdog fired while paused on pending permission")
+		}
+	})
+
+	t.Run("fires when stalled", func(t *testing.T) {
+		fired := make(chan struct{}, 1)
+		w := startIdleWatchdog(70*time.Millisecond, nil, func() {
+			fired <- struct{}{}
+		})
+		defer w.Stop()
+
+		select {
+		case <-fired:
+			if !w.TimedOut() {
+				t.Fatal("TimedOut() = false after firing")
+			}
+		case <-time.After(1 * time.Second):
+			t.Fatal("watchdog did not fire when stalled")
+		}
+	})
+
+	t.Run("zero disables timeout", func(t *testing.T) {
+		fired := make(chan struct{}, 1)
+		w := startIdleWatchdog(0, nil, func() {
+			fired <- struct{}{}
+		})
+		defer w.Stop()
+
+		time.Sleep(80 * time.Millisecond)
+		if w.TimedOut() {
+			t.Fatal("watchdog fired when timeout=0")
+		}
+	})
 }

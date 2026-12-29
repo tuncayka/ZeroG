@@ -96,7 +96,6 @@ type chatJobEntry struct {
 
 const (
 	chatJobTTL     = 30 * time.Minute
-	chatJobTimeout = 15 * time.Minute
 	activeJobGrace = 30 * time.Second
 )
 
@@ -871,8 +870,8 @@ func handleChatStart(w http.ResponseWriter, r *http.Request) {
 	// Security: NEVER pass --dangerously-skip-permissions
 	args := []string{"acp", "--app-data-dir", appDataDir}
 
-	// Detached background context — NEVER tied to r.Context()!
-	jobCtx, cancel := context.WithTimeout(context.Background(), chatJobTimeout)
+	// Detached background context — NEVER tied to r.Context(); governed by idle watchdog + Stop.
+	jobCtx, cancel := context.WithCancel(context.Background())
 	cmd := exec.Command(agyBin, args...)
 	cmd.Dir = cwd
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
